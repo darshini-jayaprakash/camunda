@@ -25,7 +25,7 @@ public class GatewayErrorMapper {
   public static final Function<String, Exception> RESOURCE_EXHAUSTED_EXCEPTION_PROVIDER =
       msg -> new ServiceException(msg, ServiceException.Status.RESOURCE_EXHAUSTED);
   public static final Function<String, Throwable> REQUEST_CANCELED_EXCEPTION_PROVIDER =
-      RuntimeException::new;
+      msg -> new ServiceException(msg, ServiceException.Status.CANCELLED);
 
   private static final Logger LOG = LoggerFactory.getLogger(GatewayErrorMapper.class);
 
@@ -91,11 +91,27 @@ public class GatewayErrorMapper {
     return problemDetail;
   }
 
+<<<<<<< HEAD
   protected static HttpStatus mapStatus(final Status status) {
+=======
+  /**
+   * The single source of truth for how a {@link Status} reaches the caller as an HTTP status.
+   *
+   * <p>Public because a cluster-wide response can carry an error status with a domain body instead
+   * of a problem detail — the cluster-wide backup trigger does, to name the physical tenants whose
+   * backups are running — and such a response must answer with the same status a problem detail
+   * would have.
+   *
+   * <p>{@link Status#CANCELLED} must not map to a status the Java client re-sends on its own (429
+   * and 503): a re-sent cancelled long poll becomes a fresh one, and the caller never learns that
+   * it ended.
+   */
+  public static HttpStatus mapStatus(final Status status) {
+>>>>>>> d0a2a352 (fix: stop reporting a cancelled long poll as an unexpected internal error)
     return switch (status) {
       case ABORTED -> HttpStatus.BAD_GATEWAY;
       case UNAVAILABLE, RESOURCE_EXHAUSTED -> HttpStatus.SERVICE_UNAVAILABLE;
-      case UNKNOWN, INTERNAL -> HttpStatus.INTERNAL_SERVER_ERROR;
+      case UNKNOWN, INTERNAL, CANCELLED -> HttpStatus.INTERNAL_SERVER_ERROR;
       case FORBIDDEN -> HttpStatus.FORBIDDEN;
       case NOT_FOUND -> HttpStatus.NOT_FOUND;
       case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
