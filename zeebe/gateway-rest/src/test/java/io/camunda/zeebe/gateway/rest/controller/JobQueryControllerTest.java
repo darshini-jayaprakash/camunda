@@ -9,6 +9,7 @@ package io.camunda.zeebe.gateway.rest.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,8 +31,12 @@ import io.camunda.zeebe.gateway.rest.config.PhysicalTenantRestConfigProvider;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -184,6 +189,7 @@ public class JobQueryControllerTest extends RestControllerTest {
         "processDefinitionId": "processDefinitionId",
         "processDefinitionKey": "2",
         "processInstanceKey": "3",
+        "businessId": "business-1",
         "retries": 3,
         "priority": -80,
         "state": "COMPLETED",
@@ -232,6 +238,7 @@ public class JobQueryControllerTest extends RestControllerTest {
                             .processDefinitionIds("processDefinitionId")
                             .processDefinitionKeys(2L)
                             .processInstanceKeys(3L)
+                            .businessIds("business-1")
                             .retries(3)
                             .priority(-80)
                             .states(JobEntity.JobState.COMPLETED.name())
@@ -243,6 +250,75 @@ public class JobQueryControllerTest extends RestControllerTest {
                             .build())
                     .build()),
             any());
+  }
+
+  private static Stream<Arguments> provideBusinessIdFilterParameters() {
+    final var streamBuilder = Stream.<Arguments>builder();
+    stringOperationTestCases(
+        streamBuilder,
+        "businessId",
+        ops -> new JobFilter.Builder().businessIdOperations(ops).build());
+    return streamBuilder.build();
+  }
+
+  @ParameterizedTest
+  @MethodSource("provideBusinessIdFilterParameters")
+  void shouldSearchJobWithAdvancedBusinessIdFilter(
+      final String filterString, final JobFilter filter) {
+    // given
+    when(jobServices.search(any(JobQuery.class), any())).thenReturn(SEARCH_QUERY_RESULT);
+    final var request =
+        """
+            {
+                "filter": %s
+            }"""
+            .formatted(filterString);
+
+    // when / then
+    webClient
+        .post()
+        .uri(JOB_SEARCH_URL)
+        .accept(MediaType.APPLICATION_JSON)
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue(request)
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    verify(jobServices).search(eq(new JobQuery.Builder().filter(filter).build()), any());
+  }
+
+  @Test
+  void shouldRejectBusinessIdFilterOfWrongType() {
+    // given
+    final var request = "{\"filter\": {\"businessId\": []}}";
+    final var expectedResponse =
+        """
+            {
+              "type": "about:blank",
+              "title": "Bad Request",
+              "status": 400,
+              "detail": "Request property [filter.businessId] cannot be parsed",
+              "instance": "%s"
+            }"""
+            .formatted(JOB_SEARCH_URL);
+
+    // when / then
+    webClient
+        .post()
+        .uri(JOB_SEARCH_URL)
+        .accept(MediaType.APPLICATION_JSON)
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue(request)
+        .exchange()
+        .expectStatus()
+        .isBadRequest()
+        .expectHeader()
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .expectBody()
+        .json(expectedResponse, JsonCompareMode.STRICT);
+
+    verify(jobServices, never()).search(any(JobQuery.class), any());
   }
 
   @Test

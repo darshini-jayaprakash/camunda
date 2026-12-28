@@ -157,6 +157,31 @@ public class SearchJobTest extends ClientRestTest {
     assertThat(request.getFilter().getPriority().get$Eq()).isEqualTo(50);
   }
 
+  @Test
+  void shouldSearchJobByBusinessId() {
+    // when
+    client.newJobSearchRequest().filter(f -> f.businessId("PO-10021")).send().join();
+
+    // then
+    final JobSearchQuery request = gatewayService.getLastRequest(JobSearchQuery.class);
+    assertThat(request.getFilter().getBusinessId().get$Eq()).isEqualTo("PO-10021");
+  }
+
+  @Test
+  void shouldSearchJobByBusinessIdStringFilter() {
+    // when
+    client
+        .newJobSearchRequest()
+        .filter(f -> f.businessId(b -> b.in("PO-10021", "PO-10022")))
+        .send()
+        .join();
+
+    // then
+    final JobSearchQuery request = gatewayService.getLastRequest(JobSearchQuery.class);
+    assertThat(request.getFilter().getBusinessId().get$In())
+        .containsExactly("PO-10021", "PO-10022");
+  }
+
   @ParameterizedTest
   @EnumSource(
       value = JobState.class,

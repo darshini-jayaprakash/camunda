@@ -284,6 +284,19 @@ public class JobFilterImpl
   }
 
   @Override
+  public JobFilter businessId(final String businessId) {
+    return businessId(b -> b.eq(businessId));
+  }
+
+  @Override
+  public JobFilter businessId(final Consumer<StringProperty> fn) {
+    final StringProperty property = new StringPropertyImpl();
+    fn.accept(property);
+    filter.setBusinessId(provideSearchRequestProperty(property));
+    return this;
+  }
+
+  @Override
   public JobFilter elementId(final String elementId) {
     elementId(b -> b.eq(elementId));
     return this;

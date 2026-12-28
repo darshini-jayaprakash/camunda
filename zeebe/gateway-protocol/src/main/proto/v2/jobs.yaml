@@ -53,7 +53,25 @@ paths:
         - bearerAuth: []
         - basicAuth: []
       summary: Search jobs
-      description: Search for jobs based on given criteria.
+      description: |
+        Search for jobs based on given criteria.
+
+        Filters are combined with AND and applied before pagination. With authorizations or
+        multi-tenancy enabled, jobs the caller may not read are left out of both `items` and
+        `page.totalItems` rather than rejected. A search that matches nothing succeeds with an
+        empty `items` list.
+
+        For example, to find the jobs of one type that belong to a business transaction:
+
+        ```json
+        {
+          "filter": {
+            "businessId": { "$eq": "PO-10021" },
+            "type": "create-shipment"
+          },
+          "page": { "limit": 50 }
+        }
+        ```
       requestBody:
         required: false
         content:
@@ -782,6 +800,14 @@ components:
           description: The process instance key associated with the job.
           allOf:
             - $ref: 'keys.yaml#/components/schemas/ProcessInstanceKeyFilterProperty'
+        businessId:
+          description: >
+            The business ID of the process instance the job belongs to. Only jobs created with 8.10
+            and onwards carry a business ID. Jobs from prior versions, and jobs whose process
+            instance has no business ID, are only matched by `$exists: false`; they are excluded
+            by every other operator, including `$neq` and `$notIn`.
+          allOf:
+            - $ref: 'filters.yaml#/components/schemas/StringFilterProperty'
         retries:
           description: The number of retries left.
           allOf:
@@ -857,6 +883,8 @@ components:
           addedInVersion: "8.9"
         - propertyName: priority
           addedInVersion: "8.10"
+        - propertyName: businessId
+          addedInVersion: "8.11"
 
     JobSearchQueryResult:
       description: Job search response.

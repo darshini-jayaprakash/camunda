@@ -1097,7 +1097,7 @@ public class JobControllerTest extends RestControllerTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"jobKey", "processInstanceKey", "type", "state", "worker"})
+  @ValueSource(strings = {"jobKey", "processInstanceKey", "businessId", "type", "state", "worker"})
   void shouldRejectBatchUpdateWhenAFilterPropertyHasNoUsableValue(final String property) {
     // given - the mapping drops an empty list, which would widen the batch
     final var request =

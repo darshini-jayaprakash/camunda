@@ -307,6 +307,27 @@ public interface JobFilter extends SearchRequestFilter {
   JobFilter processInstanceKey(final Consumer<BasicLongProperty> fn);
 
   /**
+   * Filters jobs by the business ID of the process instance they belong to. Only jobs created with
+   * 8.10 and onwards carry a business ID; jobs from prior versions and jobs whose process instance
+   * has no business ID are not matched.
+   *
+   * @param businessId the business ID of the job's process instance
+   * @return the updated filter
+   */
+  JobFilter businessId(final String businessId);
+
+  /**
+   * Filters jobs by the business ID of the process instance they belong to using {@link
+   * StringProperty} consumer. Only jobs created with 8.10 and onwards carry a business ID; jobs
+   * without one are only matched by {@code exists(false)} and never by {@code neq} or {@code
+   * notIn}.
+   *
+   * @param fn the business ID {@link StringProperty} consumer of the job
+   * @return the updated filter
+   */
+  JobFilter businessId(final Consumer<StringProperty> fn);
+
+  /**
    * Filters jobs by the specified element id.
    *
    * @param elementId the id of the element
