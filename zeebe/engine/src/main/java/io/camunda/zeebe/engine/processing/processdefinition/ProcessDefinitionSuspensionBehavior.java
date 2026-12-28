@@ -451,6 +451,12 @@ public final class ProcessDefinitionSuspensionBehavior {
    * Returns the command that creates the batch operation of the given type for the instances of the
    * resolved versions now in its target state or draining. Empty without {@code
    * includeProcessInstances}.
+   *
+   * <p>A request for all versions selects the instances by BPMN process ID and version instead of
+   * by key: every version of the ID is then in its target state or draining. A draining version
+   * whose part of the deletion is done on this partition is no longer in its state and can't be
+   * resolved, but its instances on other partitions must still be included. The version cap keeps
+   * out versions deployed after this request.
    */
   Optional<BatchOperationCreationRecord> createInstanceSuspensionBatchOperation(
       final ProcessDefinitionSuspensionRecord value, final BatchOperationType type) {
@@ -465,12 +471,14 @@ public final class ProcessDefinitionSuspensionBehavior {
               throw new IllegalArgumentException(
                   "Expected a suspend or resume batch operation type, but got " + type);
         };
-    final var versionKeys = versionKeysWithOutcome(value, targetOutcomes);
     final var filter =
-        new ProcessInstanceFilter.Builder()
-            .processDefinitionKeyOperations(List.of(Operation.in(versionKeys)))
-            .tenantIds(value.getTenantId())
-            .build();
+        isAllVersions(value)
+            ? allVersionsFilter(value)
+            : new ProcessInstanceFilter.Builder()
+                .processDefinitionKeyOperations(
+                    List.of(Operation.in(versionKeysWithOutcome(value, targetOutcomes))))
+                .tenantIds(value.getTenantId())
+                .build();
     return Optional.of(
         new BatchOperationCreationRecord()
             .setBatchOperationKey(value.getBatchOperationKey())
@@ -479,6 +487,23 @@ public final class ProcessDefinitionSuspensionBehavior {
             .setAuthentication(
                 new UnsafeBuffer(
                     MsgPackConverter.convertToMsgPack(CamundaAuthentication.anonymous()))));
+  }
+
+  private static boolean isAllVersions(final ProcessDefinitionSuspensionRecord value) {
+    return !isByKey(value) && value.getVersion() == ALL_VERSIONS;
+  }
+
+  private ProcessInstanceFilter allVersionsFilter(final ProcessDefinitionSuspensionRecord value) {
+    final String bpmnProcessId = value.getBpmnProcessId();
+    final String tenantId = value.getTenantId();
+    // keeps out versions deployed while the batch waits for the other partitions; version numbers
+    // are never reused, so a deleted latest version stays below the cap
+    final int highestVersion = processState.getNextProcessVersion(bpmnProcessId, tenantId) - 1;
+    return new ProcessInstanceFilter.Builder()
+        .processDefinitionIdOperations(List.of(Operation.eq(bpmnProcessId)))
+        .processDefinitionVersionOperations(List.of(Operation.lte(highestVersion)))
+        .tenantIds(tenantId)
+        .build();
   }
 
   private static List<Long> versionKeysWithOutcome(
