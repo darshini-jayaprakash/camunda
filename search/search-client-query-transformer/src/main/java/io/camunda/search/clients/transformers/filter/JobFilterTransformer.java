@@ -17,6 +17,7 @@ import static io.camunda.search.clients.query.SearchQueryBuilders.stringTerms;
 import static io.camunda.search.clients.query.SearchQueryBuilders.term;
 import static io.camunda.webapps.schema.descriptors.ProcessInstanceDependant.PROCESS_INSTANCE_KEY;
 import static io.camunda.webapps.schema.descriptors.template.JobTemplate.BPMN_PROCESS_ID;
+import static io.camunda.webapps.schema.descriptors.template.JobTemplate.BUSINESS_ID;
 import static io.camunda.webapps.schema.descriptors.template.JobTemplate.CREATION_TIME;
 import static io.camunda.webapps.schema.descriptors.template.JobTemplate.ERROR_CODE;
 import static io.camunda.webapps.schema.descriptors.template.JobTemplate.ERROR_MESSAGE;
@@ -71,6 +72,9 @@ public class JobFilterTransformer extends IndexFilterTransformer<JobFilter> {
     queries.addAll(dateTimeOperations(LAST_UPDATE_TIME, filter.lastUpdateTimeOperations()));
     queries.addAll(longOperations(PROCESS_DEFINITION_KEY, filter.processDefinitionKeyOperations()));
     queries.addAll(longOperations(PROCESS_INSTANCE_KEY, filter.processInstanceKeyOperations()));
+    queries.addAll(stringOperations(BUSINESS_ID, filter.businessIdOperations()));
+    // Jobs created before 8.10 have no businessId and must not match negative operators.
+    queries.addAll(existsIfNegated(BUSINESS_ID, filter.businessIdOperations()));
     queries.addAll(intOperations(RETRIES, filter.retriesOperations()));
     queries.addAll(intOperations(PRIORITY, filter.priorityOperations()));
     // Jobs created before 8.10 have no priority and must not match negative operators.

@@ -16,6 +16,7 @@ import io.camunda.search.clients.query.SearchQuery;
 import io.camunda.search.clients.query.SearchRangeQuery;
 import io.camunda.search.clients.query.SearchTermQuery;
 import io.camunda.search.clients.query.SearchTermsQuery;
+import io.camunda.search.clients.query.SearchWildcardQuery;
 import io.camunda.search.clients.types.TypedValue;
 import io.camunda.search.entities.JobEntity.JobKind;
 import io.camunda.search.entities.JobEntity.JobState;
@@ -236,6 +237,147 @@ public class JobQueryTransformerTest extends AbstractTransformerTest {
               assertThat(t.field()).isEqualTo("processInstanceKey");
               assertThat(t.value().longValue()).isEqualTo(789L);
             });
+  }
+
+  @Test
+  public void shouldQueryByBusinessId() {
+    // given
+    final var filter = FilterBuilders.job(b -> b.businessIds("order-123"));
+
+    // when
+    final var searchQuery = transformQuery(filter);
+
+    // then
+    assertThat(searchQuery.queryOption())
+        .isInstanceOfSatisfying(
+            SearchTermQuery.class,
+            t -> {
+              assertThat(t.field()).isEqualTo("businessId");
+              assertThat(t.value().stringValue()).isEqualTo("order-123");
+            });
+  }
+
+  @Test
+  public void shouldQueryByBusinessIdIn() {
+    // given
+    final var filter =
+        FilterBuilders.job(b -> b.businessIdOperations(Operation.in("order-1", "order-2")));
+
+    // when
+    final var searchQuery = transformQuery(filter);
+
+    // then
+    assertThat(searchQuery.queryOption())
+        .isInstanceOfSatisfying(
+            SearchTermsQuery.class,
+            t -> {
+              assertThat(t.field()).isEqualTo("businessId");
+              assertThat(t.values())
+                  .containsExactly(TypedValue.of("order-1"), TypedValue.of("order-2"));
+            });
+  }
+
+  @Test
+  public void shouldQueryByBusinessIdLike() {
+    // given
+    final var filter = FilterBuilders.job(b -> b.businessIdOperations(Operation.like("order-*")));
+
+    // when
+    final var searchQuery = transformQuery(filter);
+
+    // then
+    assertThat(searchQuery.queryOption())
+        .isInstanceOfSatisfying(
+            SearchWildcardQuery.class,
+            t -> {
+              assertThat(t.field()).isEqualTo("businessId");
+              assertThat(t.value()).isEqualTo("order-*");
+            });
+  }
+
+  @Test
+  public void shouldIncludeExistsGuardForBusinessIdNotEquals() {
+    // given
+    final var filter = FilterBuilders.job(b -> b.businessIdOperations(Operation.neq("order-1")));
+
+    // when
+    final var searchQuery = transformQuery(filter);
+
+    // then
+    assertThat(searchQuery.queryOption())
+        .isInstanceOfSatisfying(
+            SearchBoolQuery.class,
+            boolQuery -> {
+              assertThat(boolQuery.must()).hasSize(2);
+              assertThat(boolQuery.must())
+                  .anySatisfy(
+                      q ->
+                          assertThat(q.queryOption())
+                              .isInstanceOfSatisfying(
+                                  SearchBoolQuery.class,
+                                  inner ->
+                                      assertThat(inner.mustNot().getFirst().queryOption())
+                                          .isInstanceOfSatisfying(
+                                              SearchTermQuery.class,
+                                              term -> {
+                                                assertThat(term.field()).isEqualTo("businessId");
+                                                assertThat(term.value().stringValue())
+                                                    .isEqualTo("order-1");
+                                              })));
+              assertThat(boolQuery.must())
+                  .anySatisfy(
+                      q ->
+                          assertThat(q.queryOption())
+                              .isInstanceOfSatisfying(
+                                  SearchExistsQuery.class,
+                                  exists -> assertThat(exists.field()).isEqualTo("businessId")));
+            });
+  }
+
+  @Test
+  public void shouldIncludeExistsGuardForBusinessIdNotIn() {
+    // given
+    final var filter =
+        FilterBuilders.job(b -> b.businessIdOperations(Operation.notIn("order-1", "order-2")));
+
+    // when
+    final var searchQuery = transformQuery(filter);
+
+    // then
+    assertThat(searchQuery.queryOption())
+        .isInstanceOfSatisfying(
+            SearchBoolQuery.class,
+            boolQuery -> {
+              assertThat(boolQuery.must()).hasSize(2);
+              assertThat(boolQuery.must())
+                  .anySatisfy(
+                      q ->
+                          assertThat(q.queryOption())
+                              .isInstanceOfSatisfying(
+                                  SearchExistsQuery.class,
+                                  exists -> assertThat(exists.field()).isEqualTo("businessId")));
+            });
+  }
+
+  @Test
+  public void shouldCombineBusinessIdWithOtherFilters() {
+    // given
+    final var filter =
+        FilterBuilders.job(b -> b.businessIds("order-123").types("create-shipment"));
+
+    // when
+    final var searchQuery = transformQuery(filter);
+
+    // then
+    assertThat(searchQuery.queryOption())
+        .isInstanceOfSatisfying(
+            SearchBoolQuery.class,
+            boolQuery ->
+                assertThat(boolQuery.must())
+                    .extracting(SearchQuery::queryOption)
+                    .containsExactlyInAnyOrder(
+                        new SearchTermQuery("businessId", TypedValue.of("order-123"), null),
+                        new SearchTermQuery("type", TypedValue.of("create-shipment"), null)));
   }
 
   @Test

@@ -24,6 +24,7 @@ public class JobTemplate extends AbstractTemplateDescriptor
   // String - human-readable name
   public static final String FLOW_NODE_ID = "flowNodeId";
   public static final String ROOT_PROCESS_INSTANCE_KEY = "rootProcessInstanceKey";
+  public static final String BUSINESS_ID = "businessId";
   public static final String TENANT_ID = "tenantId";
   public static final String PROCESS_DEFINITION_KEY = "processDefinitionKey";
   public static final String BPMN_PROCESS_ID = "bpmnProcessId";

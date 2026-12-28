@@ -33,6 +33,7 @@ public record JobFilter(
     List<Operation<Long>> processDefinitionKeyOperations,
     List<Operation<String>> processDefinitionIdOperations,
     List<Operation<Long>> processInstanceKeyOperations,
+    List<Operation<String>> businessIdOperations,
     List<Operation<Integer>> retriesOperations,
     List<Operation<Integer>> priorityOperations,
     List<Operation<String>> stateOperations,
@@ -61,6 +62,7 @@ public record JobFilter(
         .processDefinitionKeyOperations(processDefinitionKeyOperations)
         .processDefinitionIdOperations(processDefinitionIdOperations)
         .processInstanceKeyOperations(processInstanceKeyOperations)
+        .businessIdOperations(businessIdOperations)
         .retriesOperations(retriesOperations)
         .priorityOperations(priorityOperations)
         .stateOperations(stateOperations)
@@ -92,6 +94,7 @@ public record JobFilter(
     private List<Operation<String>> stateOperations;
     private List<Operation<Long>> processDefinitionKeyOperations;
     private List<Operation<Long>> processInstanceKeyOperations;
+    private List<Operation<String>> businessIdOperations;
     private List<Operation<String>> elementIdOperation;
     private List<Operation<Long>> elementInstanceKeyOperations;
     private List<Operation<OffsetDateTime>> creationTimeOperations;
@@ -348,6 +351,21 @@ public record JobFilter(
       return processInstanceKeyOperations(FilterUtil.mapDefaultToOperation(value, values));
     }
 
+    public Builder businessIdOperations(final List<Operation<String>> operations) {
+      businessIdOperations = addValuesToList(businessIdOperations, operations);
+      return this;
+    }
+
+    @SafeVarargs
+    public final Builder businessIdOperations(
+        final Operation<String> operation, final Operation<String>... operations) {
+      return businessIdOperations(collectValues(operation, operations));
+    }
+
+    public Builder businessIds(final String value, final String... values) {
+      return businessIdOperations(FilterUtil.mapDefaultToOperation(value, values));
+    }
+
     public Builder processDefinitionKeyOperations(final List<Operation<Long>> operations) {
       processDefinitionKeyOperations = addValuesToList(processDefinitionKeyOperations, operations);
       return this;
@@ -446,6 +464,7 @@ public record JobFilter(
           Objects.requireNonNullElse(processDefinitionKeyOperations, Collections.emptyList()),
           Objects.requireNonNullElse(processDefinitionIdOperations, Collections.emptyList()),
           Objects.requireNonNullElse(processInstanceKeyOperations, Collections.emptyList()),
+          Objects.requireNonNullElse(businessIdOperations, Collections.emptyList()),
           Objects.requireNonNullElse(retriesOperations, Collections.emptyList()),
           Objects.requireNonNullElse(priorityOperations, Collections.emptyList()),
           Objects.requireNonNullElse(stateOperations, Collections.emptyList()),
