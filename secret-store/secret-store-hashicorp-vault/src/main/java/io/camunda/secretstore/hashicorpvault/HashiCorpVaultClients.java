@@ -242,6 +242,15 @@ final class HashiCorpVaultClients implements AutoCloseable {
     }
   }
 
+  /**
+   * The exception for a call that failed for {@code reason}, which must hold no part of Vault's
+   * answer: only a status or the kind of I/O failure, as {@link #describe} gives.
+   */
+  static SecretStoreUnavailableException unavailable(final String what, final String reason) {
+    return new SecretStoreUnavailableException(
+        "HashiCorp Vault is unavailable: cannot " + what + ": " + reason);
+  }
+
   static String describe(final VaultException e) {
     final var status = e.getHttpStatusCode();
     if (status != 0) {
@@ -256,8 +265,8 @@ final class HashiCorpVaultClients implements AutoCloseable {
    * percent-encoded so that it reaches Vault as written.
    *
    * <p>Empty, {@code .} and {@code ..} segments are not refused: Vault resolves {@code ..}, and the
-   * driver drops empty segments for KV version 2, so a caller must refuse such paths
-   * (camunda/camunda#71205).
+   * driver drops empty segments for KV version 2, so a caller must refuse such paths: the resolver
+   * refuses names that are not one plain segment.
    *
    * @param pathInMount the path of the entry inside the mount, segments separated by {@code /}
    */
