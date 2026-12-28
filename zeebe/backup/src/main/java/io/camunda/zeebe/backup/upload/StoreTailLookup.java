@@ -9,6 +9,7 @@ package io.camunda.zeebe.backup.upload;
 
 import io.camunda.zeebe.backup.api.ObjectStore;
 import io.camunda.zeebe.backup.api.StoredObject;
+import io.camunda.zeebe.backup.common.BackupSegmentMetadataKeys;
 import io.camunda.zeebe.backup.segment.BackupSegment;
 import io.camunda.zeebe.backup.segment.BackupSegmentException;
 import io.camunda.zeebe.backup.segment.BackupSegmentFooter;
@@ -125,7 +126,7 @@ final class StoreTailLookup {
 
     final long latestIndex = tailSegment.footer().indices().last();
     final byte[] marker =
-        tailSegment.metadata().unknown().get(LogUploader.METADATA_KEY_NON_CONTIGUOUS);
+        tailSegment.metadata().unknown().get(BackupSegmentMetadataKeys.NON_CONTIGUOUS);
     return Optional.of(
         new StoreTail(
             tailSegmentKey, latestIndex, latestPosition, nonContiguousSince(marker, latestIndex)));
