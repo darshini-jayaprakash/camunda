@@ -15,7 +15,6 @@ import io.camunda.zeebe.backup.segment.BackupSegmentFooter;
 import io.camunda.zeebe.backup.segment.BackupSegmentKey;
 import io.camunda.zeebe.backup.segment.LogId;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -124,21 +123,9 @@ final class StoreTailLookup {
     }
 
     final long latestIndex = tailSegment.footer().indices().last();
-    final byte[] marker =
-        tailSegment.metadata().unknown().get(LogUploader.METADATA_KEY_NON_CONTIGUOUS);
     return Optional.of(
         new StoreTail(
-            tailSegmentKey, latestIndex, latestPosition, nonContiguousSince(marker, latestIndex)));
-  }
-
-  /** A marker without a valid index still bounds the gap by the segment it marks. */
-  private static OptionalLong nonContiguousSince(
-      final byte @Nullable [] marker, final long segmentLastIndex) {
-    if (marker == null) {
-      return OptionalLong.empty();
-    }
-    final long since = marker.length == Long.BYTES ? ByteBuffer.wrap(marker).getLong() : 0L;
-    return OptionalLong.of(since > 0L ? since : segmentLastIndex);
+            tailSegmentKey, latestIndex, latestPosition, UploadGapMarker.read(tailSegment)));
   }
 
   private static List<ListedSegment> segmentsOf(

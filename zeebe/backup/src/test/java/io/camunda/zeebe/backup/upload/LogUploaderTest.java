@@ -1947,7 +1947,7 @@ final class LogUploaderTest {
             LOG_ID,
             HISTORY_ID,
             BackupSegmentWriter.Options.DEFAULT.withExtraMetadata(
-                Map.of(LogUploader.METADATA_KEY_NON_CONTIGUOUS, new byte[Long.BYTES])))) {
+                Map.of(UploadGapMarker.KEY, new byte[Long.BYTES])))) {
       for (long i = 8; i <= 10; i++) {
         writer.append(journal.serializedRecord(i));
       }

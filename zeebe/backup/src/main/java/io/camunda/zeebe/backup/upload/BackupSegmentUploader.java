@@ -22,11 +22,9 @@ import io.camunda.zeebe.journal.JournalRecord;
 import io.camunda.zeebe.log.format.RaftEntry;
 import io.camunda.zeebe.log.format.RaftEntryReader;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.OptionalLong;
 import java.util.UUID;
 import org.agrona.concurrent.UnsafeBuffer;
@@ -77,8 +75,7 @@ final class BackupSegmentUploader {
    * {@code targetIndex} as one object, leaving {@code reader} at the first entry not uploaded.
    *
    * @param nonContiguousSince the index the latest gap of the uploaded log is bounded by, recorded
-   *     in the object's {@link LogUploader#METADATA_KEY_NON_CONTIGUOUS} marker, or empty if the log
-   *     is contiguous
+   *     in the object's {@link UploadGapMarker} marker, or empty if the log is contiguous
    * @throws JournalHeadMovedException if the reader skips entries or can no longer seek back
    */
   UploadedSegment upload(
@@ -89,16 +86,11 @@ final class BackupSegmentUploader {
       final UUID historyId,
       final OptionalLong nonContiguousSince)
       throws IOException {
-    var writerOptions =
+    final var writerOptions =
         BackupSegmentWriter.Options.DEFAULT
             .withLevel(BackupSegmentLevel.BROKER)
-            .withMaxFrameBytes(options.maxFrameBytes());
-    if (nonContiguousSince.isPresent()) {
-      final byte[] marker =
-          ByteBuffer.allocate(Long.BYTES).putLong(nonContiguousSince.getAsLong()).array();
-      writerOptions =
-          writerOptions.withExtraMetadata(Map.of(LogUploader.METADATA_KEY_NON_CONTIGUOUS, marker));
-    }
+            .withMaxFrameBytes(options.maxFrameBytes())
+            .withExtraMetadata(UploadGapMarker.metadata(nonContiguousSince));
 
     try (final var staging = new StagingBuffer(scratchDirectory, options.spillThresholdBytes());
         final var writer = BackupSegmentWriter.open(staging, logId, historyId, writerOptions)) {
