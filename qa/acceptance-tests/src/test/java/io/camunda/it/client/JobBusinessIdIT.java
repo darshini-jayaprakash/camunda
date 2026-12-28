@@ -20,13 +20,15 @@ import io.camunda.qa.util.multidb.CamundaMultiDBExtension;
 import io.camunda.qa.util.multidb.MultiDbTest;
 import io.camunda.zeebe.model.bpmn.Bpmn;
 import io.camunda.zeebe.model.bpmn.BpmnModelInstance;
+import java.util.UUID;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 
 /**
  * End-to-end coverage that a job inherits its owning process instance's {@code businessId} and that
  * the value is returned across both backends from the two surfaces that expose it: the {@code
- * /jobs/search} response and the {@code POST /jobs/activation} response.
+ * /jobs/search} response and the {@code POST /jobs/activation} response. It also covers searching
+ * jobs by {@code businessId} through the {@code /jobs/search} filter.
  *
  * <p>Each test uses its own process/job type so the activation tests never steal another test's
  * job.
@@ -116,6 +118,169 @@ public class JobBusinessIdIT {
     // then - both surfaces report no business ID
     assertThat(activatedJob.getBusinessId()).isNull();
     assertThat(searchedJob.getBusinessId()).isNull();
+  }
+
+  @Test
+  void shouldFindAllJobsOfABusinessId() {
+    // given
+    final String businessId = uniqueBusinessId();
+    deployServiceTaskProcess("filter-eq");
+    final long first =
+        startProcessInstanceWithBusinessId(client, "process-filter-eq", businessId)
+            .getProcessInstanceKey();
+    final long second =
+        startProcessInstanceWithBusinessId(client, "process-filter-eq", businessId)
+            .getProcessInstanceKey();
+    final long other =
+        startProcessInstanceWithBusinessId(client, "process-filter-eq", uniqueBusinessId())
+            .getProcessInstanceKey();
+    waitForJob(other);
+
+    // when / then
+    Awaitility.await()
+        .ignoreExceptions()
+        .timeout(CamundaMultiDBExtension.TIMEOUT_DATA_AVAILABILITY)
+        .untilAsserted(
+            () ->
+                assertThat(
+                        client
+                            .newJobSearchRequest()
+                            .filter(f -> f.businessId(businessId))
+                            .send()
+                            .join()
+                            .items())
+                    .extracting(Job::getProcessInstanceKey)
+                    .containsExactlyInAnyOrder(first, second));
+  }
+
+  @Test
+  void shouldReturnNoJobsForUnknownBusinessId() {
+    // given
+    deployServiceTaskProcess("filter-unknown");
+    final long processInstanceKey =
+        startProcessInstanceWithBusinessId(client, "process-filter-unknown", uniqueBusinessId())
+            .getProcessInstanceKey();
+    waitForJob(processInstanceKey);
+
+    // when
+    final var result =
+        client
+            .newJobSearchRequest()
+            .filter(f -> f.businessId(uniqueBusinessId()))
+            .send()
+            .join();
+
+    // then
+    assertThat(result.items()).isEmpty();
+    assertThat(result.page().totalItems()).isZero();
+  }
+
+  @Test
+  void shouldCombineBusinessIdWithOtherFilters() {
+    // given - the same business ID on jobs of two different types
+    final String businessId = uniqueBusinessId();
+    final String jobType = deployServiceTaskProcess("filter-combined-a");
+    deployServiceTaskProcess("filter-combined-b");
+    final long expected =
+        startProcessInstanceWithBusinessId(client, "process-filter-combined-a", businessId)
+            .getProcessInstanceKey();
+    final long excluded =
+        startProcessInstanceWithBusinessId(client, "process-filter-combined-b", businessId)
+            .getProcessInstanceKey();
+    waitForJob(expected);
+    waitForJob(excluded);
+
+    // when
+    final var result =
+        client
+            .newJobSearchRequest()
+            .filter(f -> f.businessId(businessId).type(jobType))
+            .send()
+            .join();
+
+    // then
+    assertThat(result.items()).extracting(Job::getProcessInstanceKey).containsExactly(expected);
+  }
+
+  @Test
+  void shouldExcludeJobsWithoutBusinessIdFromNegatedFilter() {
+    // given
+    final String excludedBusinessId = uniqueBusinessId();
+    deployServiceTaskProcess("filter-neq");
+    final long excluded =
+        startProcessInstanceWithBusinessId(client, "process-filter-neq", excludedBusinessId)
+            .getProcessInstanceKey();
+    final long expected =
+        startProcessInstanceWithBusinessId(client, "process-filter-neq", uniqueBusinessId())
+            .getProcessInstanceKey();
+    final long withoutBusinessId =
+        client
+            .newCreateInstanceCommand()
+            .bpmnProcessId("process-filter-neq")
+            .latestVersion()
+            .execute()
+            .getProcessInstanceKey();
+    waitForJob(excluded);
+    waitForJob(expected);
+    waitForJob(withoutBusinessId);
+
+    // when
+    final var result =
+        client
+            .newJobSearchRequest()
+            .filter(
+                f ->
+                    f.processDefinitionId("process-filter-neq")
+                        .businessId(b -> b.neq(excludedBusinessId)))
+            .send()
+            .join();
+
+    // then
+    assertThat(result.items()).extracting(Job::getProcessInstanceKey).containsExactly(expected);
+  }
+
+  @Test
+  void shouldPageJobsFilteredByBusinessId() {
+    // given
+    final String businessId = uniqueBusinessId();
+    deployServiceTaskProcess("filter-page");
+    long lastProcessInstanceKey = 0;
+    for (int i = 0; i < 3; i++) {
+      lastProcessInstanceKey =
+          startProcessInstanceWithBusinessId(client, "process-filter-page", businessId)
+              .getProcessInstanceKey();
+    }
+    waitForJob(lastProcessInstanceKey);
+    Awaitility.await()
+        .ignoreExceptions()
+        .timeout(CamundaMultiDBExtension.TIMEOUT_DATA_AVAILABILITY)
+        .untilAsserted(
+            () ->
+                assertThat(
+                        client
+                            .newJobSearchRequest()
+                            .filter(f -> f.businessId(businessId))
+                            .send()
+                            .join()
+                            .items())
+                    .hasSize(3));
+
+    // when
+    final var result =
+        client
+            .newJobSearchRequest()
+            .filter(f -> f.businessId(businessId))
+            .page(p -> p.limit(2))
+            .send()
+            .join();
+
+    // then
+    assertThat(result.items()).hasSize(2);
+    assertThat(result.page().totalItems()).isEqualTo(3);
+  }
+
+  private static String uniqueBusinessId() {
+    return "order-" + UUID.randomUUID();
   }
 
   private static String deployServiceTaskProcess(final String suffix) {

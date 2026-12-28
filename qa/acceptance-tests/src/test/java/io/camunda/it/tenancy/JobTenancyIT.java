@@ -44,6 +44,7 @@ public class JobTenancyIT {
   private static final String TENANT_A = "tenantA";
   private static final String TENANT_B = "tenantB";
   private static final String PROCESS_ID = "service_tasks_v1";
+  private static final String SHARED_BUSINESS_ID = "order-shared-across-tenants";
 
   @UserDefinition
   private static final TestUser ADMIN_USER = new TestUser(ADMIN, "password", List.of());
@@ -101,6 +102,55 @@ public class JobTenancyIT {
     assertThat(result.items()).hasSize(0);
   }
 
+  @Test
+  public void shouldReturnBusinessIdJobsOfAllAssignedTenants(
+      @Authenticated(ADMIN) final CamundaClient camundaClient) {
+    // when
+    final var result =
+        camundaClient
+            .newJobSearchRequest()
+            .filter(f -> f.businessId(SHARED_BUSINESS_ID))
+            .send()
+            .join();
+
+    // then
+    assertThat(result.items())
+        .extracting(Job::getTenantId)
+        .containsExactlyInAnyOrder(TENANT_A, TENANT_B);
+  }
+
+  @Test
+  public void shouldReturnOnlyTenantABusinessIdJobs(
+      @Authenticated(USER1) final CamundaClient camundaClient) {
+    // when
+    final var result =
+        camundaClient
+            .newJobSearchRequest()
+            .filter(f -> f.businessId(SHARED_BUSINESS_ID))
+            .send()
+            .join();
+
+    // then
+    assertThat(result.items()).extracting(Job::getTenantId).containsExactly(TENANT_A);
+    assertThat(result.page().totalItems()).isEqualTo(1);
+  }
+
+  @Test
+  public void shouldNotReturnBusinessIdJobsOfUnassignedTenants(
+      @Authenticated(USER2) final CamundaClient camundaClient) {
+    // when
+    final var result =
+        camundaClient
+            .newJobSearchRequest()
+            .filter(f -> f.businessId(SHARED_BUSINESS_ID))
+            .send()
+            .join();
+
+    // then
+    assertThat(result.items()).isEmpty();
+    assertThat(result.page().totalItems()).isZero();
+  }
+
   private static void deployResource(
       final CamundaClient camundaClient, final String resourceName, final String tenant) {
     camundaClient
@@ -118,6 +168,7 @@ public class JobTenancyIT {
         .bpmnProcessId(processId)
         .latestVersion()
         .tenantId(tenant)
+        .businessId(SHARED_BUSINESS_ID)
         .send()
         .join();
   }

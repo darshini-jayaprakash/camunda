@@ -311,6 +311,7 @@ public class JobIT {
                                     .elementInstanceKeys(original.elementInstanceKey())
                                     .elementIds(original.elementId())
                                     .jobKeys(original.jobKey())
+                                    .businessIds(original.businessId())
                                     .tenantIds(original.tenantId()))
                         .sort(s -> s)
                         .page(p -> p.from(0).size(5))));
@@ -318,6 +319,122 @@ public class JobIT {
     assertThat(searchResult.total()).isEqualTo(1);
     assertThat(searchResult.items()).hasSize(1);
     assertThat(searchResult.items().getFirst().jobKey()).isEqualTo(original.jobKey());
+  }
+
+  @TestTemplate
+  public void shouldFindAllJobsSharingBusinessId(
+      final CamundaRdbmsTestApplication testApplication) {
+    // given
+    final RdbmsService rdbmsService = testApplication.getRdbmsService();
+    final RdbmsWriters rdbmsWriters = rdbmsService.createWriter(PARTITION_ID);
+    final JobDbReader jobReader = rdbmsService.getJobReader();
+
+    final String businessId = JobFixtures.nextStringId();
+    final var first = createAndSaveJob(rdbmsWriters, b -> b.businessId(businessId));
+    final var second = createAndSaveJob(rdbmsWriters, b -> b.businessId(businessId));
+    createAndSaveRandomJobs(rdbmsWriters);
+
+    // when
+    final var searchResult =
+        jobReader.search(
+            JobQuery.of(
+                b ->
+                    b.filter(f -> f.businessIdOperations(Operation.eq(businessId)))
+                        .page(p -> p.from(0).size(10))));
+
+    // then
+    assertThat(searchResult.total()).isEqualTo(2);
+    assertThat(searchResult.items())
+        .extracting(JobEntity::jobKey)
+        .containsExactlyInAnyOrder(first.jobKey(), second.jobKey());
+    assertThat(searchResult.items()).allMatch(job -> businessId.equals(job.businessId()));
+  }
+
+  @TestTemplate
+  public void shouldFindJobByBusinessIdLike(final CamundaRdbmsTestApplication testApplication) {
+    // given
+    final RdbmsService rdbmsService = testApplication.getRdbmsService();
+    final RdbmsWriters rdbmsWriters = rdbmsService.createWriter(PARTITION_ID);
+    final JobDbReader jobReader = rdbmsService.getJobReader();
+
+    final String prefix = JobFixtures.nextStringId();
+    final var original = createAndSaveJob(rdbmsWriters, b -> b.businessId(prefix + "-v1"));
+    createAndSaveRandomJobs(rdbmsWriters);
+
+    // when
+    final var searchResult =
+        jobReader.search(
+            JobQuery.of(
+                b ->
+                    b.filter(f -> f.businessIdOperations(Operation.like(prefix + "*")))
+                        .page(p -> p.from(0).size(10))));
+
+    // then
+    assertThat(searchResult.total()).isEqualTo(1);
+    assertThat(searchResult.items().getFirst().jobKey()).isEqualTo(original.jobKey());
+  }
+
+  @TestTemplate
+  public void shouldExcludeJobsWithoutBusinessIdFromNegatedBusinessIdFilter(
+      final CamundaRdbmsTestApplication testApplication) {
+    // given
+    final RdbmsService rdbmsService = testApplication.getRdbmsService();
+    final RdbmsWriters rdbmsWriters = rdbmsService.createWriter(PARTITION_ID);
+    final JobDbReader jobReader = rdbmsService.getJobReader();
+
+    final String processDefinitionId = JobFixtures.nextStringId();
+    final String excludedBusinessId = JobFixtures.nextStringId();
+    createAndSaveJob(
+        rdbmsWriters,
+        b -> b.processDefinitionId(processDefinitionId).businessId(excludedBusinessId));
+    final var expected =
+        createAndSaveJob(
+            rdbmsWriters,
+            b -> b.processDefinitionId(processDefinitionId).businessId(JobFixtures.nextStringId()));
+    createAndSaveJob(
+        rdbmsWriters, b -> b.processDefinitionId(processDefinitionId).businessId(null));
+
+    // when
+    final var searchResult =
+        jobReader.search(
+            JobQuery.of(
+                b ->
+                    b.filter(
+                            f ->
+                                f.processDefinitionIds(processDefinitionId)
+                                    .businessIdOperations(Operation.neq(excludedBusinessId)))
+                        .page(p -> p.from(0).size(10))));
+
+    // then
+    assertThat(searchResult.total()).isEqualTo(1);
+    assertThat(searchResult.items().getFirst().jobKey()).isEqualTo(expected.jobKey());
+  }
+
+  @TestTemplate
+  public void shouldPageJobsFilteredByBusinessId(
+      final CamundaRdbmsTestApplication testApplication) {
+    // given
+    final RdbmsService rdbmsService = testApplication.getRdbmsService();
+    final RdbmsWriters rdbmsWriters = rdbmsService.createWriter(PARTITION_ID);
+    final JobDbReader jobReader = rdbmsService.getJobReader();
+
+    final String businessId = JobFixtures.nextStringId();
+    createAndSaveRandomJobs(rdbmsWriters, 12, b -> b.businessId(businessId));
+    createAndSaveRandomJobs(rdbmsWriters);
+
+    // when
+    final var searchResult =
+        jobReader.search(
+            JobQuery.of(
+                b ->
+                    b.filter(f -> f.businessIds(businessId))
+                        .sort(s -> s.jobKey().asc())
+                        .page(p -> p.from(10).size(5))));
+
+    // then
+    assertThat(searchResult.total()).isEqualTo(12);
+    assertThat(searchResult.items()).hasSize(2);
+    assertThat(searchResult.items()).allMatch(job -> businessId.equals(job.businessId()));
   }
 
   @TestTemplate
