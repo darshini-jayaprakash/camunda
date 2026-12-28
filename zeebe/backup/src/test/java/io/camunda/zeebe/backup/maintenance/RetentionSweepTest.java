@@ -1148,7 +1148,7 @@ final class RetentionSweepTest {
     final var eligible = LOG_ID.snapshotPrefix(id(5)) + SST;
     log.store.put(abandoned, new byte[0]);
     log.store.put(eligible, new byte[0]);
-    final var catalog = new BackupCatalog(LOG_ID, ROOT);
+    final var catalog = new InMemoryCatalog(LOG_ID, ROOT);
     catalog.confirm(100, BackupCatalogTest.proposal(1, 4, 3));
     catalog.delete(110, 1);
     final var sweep =
@@ -1202,7 +1202,7 @@ final class RetentionSweepTest {
     // given
     final var log = new Log();
     log.history(HistoryManifest.root(new UUID(0, 2), 1, START));
-    final var catalog = new BackupCatalog(LOG_ID, ROOT);
+    final var catalog = new InMemoryCatalog(LOG_ID, ROOT);
     catalog.confirm(100, BackupCatalogTest.proposal(1, 4, 3));
     final var sweep =
         new RetentionSweep(log.backups, GRACE, InstantSource.fixed(START.plus(GRACE)));
