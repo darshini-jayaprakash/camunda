@@ -731,7 +731,13 @@ final class HashiCorpVaultOneByOneResolverTest {
   // --- helpers ---
 
   private static Running running(final Consumer<TestConfig> tweak) throws Exception {
-    return running(StubVault.http(), tweak);
+    final var vault = StubVault.http();
+    try {
+      return running(vault, tweak);
+    } catch (final Throwable e) {
+      vault.close();
+      throw e;
+    }
   }
 
   private static Running running(final Consumer<TestConfig> tweak, final String mount)
@@ -751,10 +757,15 @@ final class HashiCorpVaultOneByOneResolverTest {
     config.tokenEnv = "TOKEN";
     tweak.accept(config);
     final var store = HashiCorpVaultSecretStore.fromConfig(config.build(), ENVIRONMENT);
-    await()
-        .atMost(PATIENCE)
-        .ignoreException(SecretStoreUnavailableException.class)
-        .untilAsserted(() -> store.resolve(Set.of()));
+    try {
+      await()
+          .atMost(PATIENCE)
+          .ignoreException(SecretStoreUnavailableException.class)
+          .untilAsserted(() -> store.resolve(Set.of()));
+    } catch (final Throwable e) {
+      store.close();
+      throw e;
+    }
     return new Running(vault, store, config);
   }
 
@@ -773,12 +784,17 @@ final class HashiCorpVaultOneByOneResolverTest {
     final var store =
         new HashiCorpVaultSecretStore(
             new OneByOneSecretResolver(built, clients, session), clients, session);
-    await()
-        .atMost(PATIENCE)
-        .ignoreException(SecretStoreUnavailableException.class)
-        .untilAsserted(session::client);
-    // the client is old once it is older than MAX_DELAY
-    await().pollDelay(Duration.ofMillis(250)).atMost(PATIENCE).until(() -> true);
+    try {
+      await()
+          .atMost(PATIENCE)
+          .ignoreException(SecretStoreUnavailableException.class)
+          .untilAsserted(session::client);
+      // the client is old once it is older than MAX_DELAY
+      await().pollDelay(Duration.ofMillis(250)).atMost(PATIENCE).until(() -> true);
+    } catch (final Throwable e) {
+      store.close();
+      throw e;
+    }
     return new Running(vault, store, config);
   }
 
