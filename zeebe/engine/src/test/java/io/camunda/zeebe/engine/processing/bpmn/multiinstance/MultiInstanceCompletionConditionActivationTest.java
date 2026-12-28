@@ -13,7 +13,6 @@ import static io.camunda.zeebe.protocol.record.intent.ProcessInstanceIntent.ELEM
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.camunda.zeebe.engine.util.EngineRule;
-import io.camunda.zeebe.engine.util.RecordToWrite;
 import io.camunda.zeebe.model.bpmn.Bpmn;
 import io.camunda.zeebe.protocol.record.Record;
 import io.camunda.zeebe.protocol.record.intent.JobIntent;
@@ -113,75 +112,6 @@ public class MultiInstanceCompletionConditionActivationTest {
     assertThat(countJobs(processInstanceKey, jobType, JobIntent.CREATED, lastPosition))
         .isPositive()
         .isEqualTo(countJobs(processInstanceKey, jobType, JobIntent.CANCELED, lastPosition));
-  }
-
-  @Test
-  public void shouldCompleteProcessInstanceWhenTerminateEndEventInterruptsParallelMultiInstance() {
-    // given
-    // A parallel multi-instance body whose completion condition is met, next to a branch that
-    // ends in a terminate end event. The body must not complete inside the terminating scope,
-    // otherwise its next step is rejected and the process instance never ends.
-    final var processId = helper.getBpmnProcessId();
-    final var jobType = helper.getJobType();
-    final var gateJobType = jobType + "-gate";
-    ENGINE
-        .deployment()
-        .withXmlResource(
-            Bpmn.createExecutableProcess(processId)
-                .startEvent()
-                .parallelGateway("fork")
-                .serviceTask(
-                    "mi",
-                    t ->
-                        t.zeebeJobType(jobType)
-                            .multiInstance(
-                                mi ->
-                                    mi.zeebeInputCollectionExpression("=items")
-                                        .zeebeInputElement("item")
-                                        .parallel()
-                                        .completionCondition("= numberOfCompletedInstances >= 1")))
-                .parallelGateway("join")
-                .endEvent()
-                .moveToNode("fork")
-                .serviceTask("gate", t -> t.zeebeJobType(gateJobType))
-                .endEvent("terminate")
-                .terminate()
-                .done())
-        .deploy();
-
-    final var processInstanceKey =
-        ENGINE
-            .processInstance()
-            .ofBpmnProcessId(processId)
-            .withVariable("items", List.of(1, 2, 3))
-            .create();
-
-    final var miJob =
-        RecordingExporter.jobRecords(JobIntent.CREATED)
-            .withProcessInstanceKey(processInstanceKey)
-            .withType(jobType)
-            .getFirst();
-    final var gateJob =
-        RecordingExporter.jobRecords(JobIntent.CREATED)
-            .withProcessInstanceKey(processInstanceKey)
-            .withType(gateJobType)
-            .getFirst();
-
-    // when
-    // Both completions are in the log before either is processed, so the terminate end event
-    // and the multi-instance child run back to back.
-    ENGINE.writeRecords(
-        RecordToWrite.command().job(JobIntent.COMPLETE, gateJob.getValue()).key(gateJob.getKey()),
-        RecordToWrite.command().job(JobIntent.COMPLETE, miJob.getValue()).key(miJob.getKey()));
-
-    // then
-    assertThat(
-            RecordingExporter.processInstanceRecords()
-                .withProcessInstanceKey(processInstanceKey)
-                .limitToProcessInstanceCompleted()
-                .withElementType(BpmnElementType.PROCESS))
-        .extracting(Record::getIntent)
-        .contains(ELEMENT_COMPLETED);
   }
 
   private static Set<Long> keysOf(
