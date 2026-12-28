@@ -59,7 +59,7 @@ jobs:
             runner: "aws-arm-core-4-longrunning"
             arch: arm64
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       # Git for Windows caps paths at 260 chars (MAX_PATH) unless core.longpaths is set; some
       # repo paths (e.g. Playwright snapshot names) exceed it and make checkout fail.
       - name: Enable long paths for git
@@ -161,7 +161,7 @@ jobs:
           buildOutputFilePath: ${{ env.BUILD_OUTPUT_FILE_PATH }}
       - name: Upload test artifacts
         uses: ./.github/actions/collect-test-artifacts
-        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' }}
+        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' || steps.analyze-test-run.outputs.jvmCrashes != '' }}
         with:
           name: "[Smoke] ${{ matrix.os }} with ${{ matrix.arch }}"
       - name: Observe build status
@@ -171,7 +171,7 @@ jobs:
         with:
           job_name: "smoke-tests/${{ matrix.os }}-${{ matrix.arch }}"
           build_status: ${{ job.status }}
-          user_reason: ${{ (steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '' }}
+          user_reason: ${{ (steps.analyze-test-run.outputs.jvmCrashes != '') && 'jvm-crash' || ((steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '') }}
           detailed_junit_tests: ${{ matrix.os != 'macos' && matrix.os != 'windows' }}  # feature only supported on Linux for now
           secret_vault_address: ${{ secrets.VAULT_ADDR }}
           secret_vault_jwtRole: ${{ secrets.VAULT_JWT_ROLE }}
@@ -181,13 +181,15 @@ jobs:
   property-tests:
     name: "Unit - Property Tests"
     runs-on: gcp-perf-core-8-default
-    timeout-minutes: 20
+    # Unified CI ceiling for a required job (docs/monorepo-docs/ci.md); do not raise.
+    # Typical runtime is 15-17 min; if it nears 25 min, use a bigger runner or split the tests.
+    timeout-minutes: 30
     permissions:
       id-token: write # Vault JWT login
     env:
       TEST_TYPE: Unit
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -224,7 +226,7 @@ jobs:
           skipSummary: true
       - name: Upload test artifacts
         uses: ./.github/actions/collect-test-artifacts
-        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' }}
+        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' || steps.analyze-test-run.outputs.jvmCrashes != '' }}
         with:
           name: Property Tests
       - name: Observe build status
@@ -233,7 +235,7 @@ jobs:
         uses: ./.github/actions/observe-build-status
         with:
           build_status: ${{ job.status }}
-          user_reason: ${{ (steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '' }}
+          user_reason: ${{ (steps.analyze-test-run.outputs.jvmCrashes != '') && 'jvm-crash' || ((steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '') }}
           detailed_junit_tests: true
           secret_vault_address: ${{ secrets.VAULT_ADDR }}
           secret_vault_jwtRole: ${{ secrets.VAULT_JWT_ROLE }}
@@ -256,7 +258,7 @@ jobs:
       TEST_OWNER: '@camunda/core-features'
       TEST_TYPE: Performance
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -306,7 +308,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       - name: Upload test artifacts
         uses: ./.github/actions/collect-test-artifacts
-        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' }}
+        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' || steps.analyze-test-run.outputs.jvmCrashes != '' }}
         with:
           name: Performance Tests
       - name: Observe build status
@@ -315,7 +317,7 @@ jobs:
         uses: ./.github/actions/observe-build-status
         with:
           build_status: ${{ job.status }}
-          user_reason: ${{ (steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '' }}
+          user_reason: ${{ (steps.analyze-test-run.outputs.jvmCrashes != '') && 'jvm-crash' || ((steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '') }}
           detailed_junit_tests: true
           secret_vault_address: ${{ secrets.VAULT_ADDR }}
           secret_vault_jwtRole: ${{ secrets.VAULT_JWT_ROLE }}
@@ -332,7 +334,7 @@ jobs:
     env:
       TEST_TYPE: Unit
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -381,7 +383,7 @@ jobs:
           skipSummary: true
       - name: Upload test artifacts
         uses: ./.github/actions/collect-test-artifacts
-        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' }}
+        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' || steps.analyze-test-run.outputs.jvmCrashes != '' }}
         with:
           name: Strace Tests
       - name: Observe build status
@@ -390,7 +392,7 @@ jobs:
         uses: ./.github/actions/observe-build-status
         with:
           build_status: ${{ job.status }}
-          user_reason: ${{ (steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '' }}
+          user_reason: ${{ (steps.analyze-test-run.outputs.jvmCrashes != '') && 'jvm-crash' || ((steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '') }}
           detailed_junit_tests: true
           secret_vault_address: ${{ secrets.VAULT_ADDR }}
           secret_vault_jwtRole: ${{ secrets.VAULT_JWT_ROLE }}
@@ -414,7 +416,7 @@ jobs:
       LOCAL_DOCKER_IMAGE: localhost:5000/camunda/camunda
       TEST_TYPE: Build
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -431,7 +433,7 @@ jobs:
       - name: Upload Hadolint Results
         if: always()
         continue-on-error: ${{ github.event_name == 'merge_group' }}
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ./hadolint.sarif
       - uses: ./.github/actions/setup-build
@@ -537,7 +539,7 @@ jobs:
       IMAGE_REPOSITORY: registry.camunda.cloud/team-zeebe
       IMAGE_TAG: ${{ needs.utils-get-snapshot-docker-tag.outputs.snapshot_tag != '' && needs.utils-get-snapshot-docker-tag.outputs.snapshot_tag || needs.utils-get-snapshot-docker-tag.outputs.version_tag }}
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -631,10 +633,10 @@ jobs:
     env:
       TEST_OWNER: '@camunda/engineering-operations'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - name: Generate GitHub token
         id: github-token
-        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@21e0a6167d8da9a1da3d5e186e345c89b638ea3d # generate-github-app-token-from-vault-secrets-2.0.0
+        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@00818ae9b5eac1a6937144ae568add6f59dd1c28 # generate-github-app-token-from-vault-secrets-2.0.1
         with:
           github-app-id-vault-key: MONOREPO_RELEASE_APP_ID
           github-app-id-vault-path: secret/data/products/camunda/ci/camunda

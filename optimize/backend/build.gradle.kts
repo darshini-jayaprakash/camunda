@@ -6,6 +6,7 @@ import org.gradle.jvm.tasks.Jar
 
 plugins {
   id("buildlogic.server-conventions")
+  id("buildlogic.integration-test-conventions")
   id("buildlogic.test-jar-conventions")
   id("buildlogic.optimize-conventions")
 }
@@ -171,6 +172,8 @@ dependencies {
   testImplementation(project(":zeebe-qa-util"))
   testImplementation(project(":configuration"))
   testImplementation(project(":zeebe-broker"))
+  testImplementation(project(":zeebe-test-util"))
+  testImplementation(libs.com.github.dasniko.testcontainers.keycloak)
   compileOnly(libs.com.github.spotbugs.spotbugs.annotations)
 }
 

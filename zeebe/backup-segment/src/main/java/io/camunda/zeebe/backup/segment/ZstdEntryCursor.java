@@ -54,7 +54,7 @@ final class ZstdEntryCursor extends CursorLifecycle<BackupSegmentEntryView>
   ZstdEntryCursor(final InputStream object, final long bodyLength) throws IOException {
     this.bodyLength = bodyLength;
     bounded = new BoundedInputStream(object, bodyLength);
-    final ZstdDecompressCtx opened = new ZstdDecompressCtx();
+    final var opened = new ZstdDecompressCtx();
     try {
       opened.setLongMax(ActiveFrame.WINDOW_LOG);
     } catch (final RuntimeException e) {
@@ -93,7 +93,9 @@ final class ZstdEntryCursor extends CursorLifecycle<BackupSegmentEntryView>
       }
     } catch (final ZstdException e) {
       throw new BackupSegmentException.Corrupt(
-          "Cannot decompress the .seg body: " + e.getMessage(), e);
+          "Cannot decompress the .seg body at compressed offset "
+              + (bounded.consumed() - src.remaining()),
+          e);
     }
   }
 

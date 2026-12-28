@@ -42,7 +42,7 @@ elasticsearch_version=""
 case "$target_version" in
   main)
     # renovate: version=camunda-platform-8.10
-    camunda_platform_helm_chart_version="15.4.7"
+    camunda_platform_helm_chart_version="15.5.0"
     allowed_storage=(elasticsearch opensearch postgresql mysql mariadb mssql oracle none)
     ;;
   stable-87)
@@ -53,19 +53,19 @@ case "$target_version" in
     ;;
   stable-88)
     # renovate: version=camunda-platform-8.8
-    camunda_platform_helm_chart_version="13.14.10"
+    camunda_platform_helm_chart_version="13.14.11"
     allowed_storage=(elasticsearch opensearch none)
     elasticsearch_version="8.18.0"
     ;;
   stable-89)
     # renovate: version=camunda-platform-8.9
-    camunda_platform_helm_chart_version="14.12.7"
+    camunda_platform_helm_chart_version="14.13.0"
     allowed_storage=(elasticsearch opensearch postgresql mysql mariadb mssql oracle none)
     elasticsearch_version="8.18.0"
     ;;
   stable-810)
     # renovate: version=camunda-platform-8.10
-    camunda_platform_helm_chart_version="15.4.7"
+    camunda_platform_helm_chart_version="15.5.0"
     allowed_storage=(elasticsearch opensearch postgresql mysql mariadb mssql oracle none)
     elasticsearch_version="8.18.0"
     ;;

@@ -8,6 +8,7 @@
 package io.camunda.gateway.mapping.http;
 
 import static io.camunda.service.exception.ServiceException.Status.ALREADY_EXISTS;
+import static io.camunda.service.exception.ServiceException.Status.CANCELLED;
 import static io.camunda.service.exception.ServiceException.Status.INTERNAL;
 import static io.camunda.service.exception.ServiceException.Status.INVALID_ARGUMENT;
 import static io.camunda.service.exception.ServiceException.Status.UNAVAILABLE;
@@ -85,7 +86,7 @@ public class GatewayErrorMapperTest {
   @Test
   void shouldMapCamundaSearchExceptionWhenNoReason() {
     // given
-    final CamundaSearchException cse = new CamundaSearchException("No reason");
+    final var cse = new CamundaSearchException("No reason");
 
     // when
     final ProblemDetail problemDetail =
@@ -100,7 +101,7 @@ public class GatewayErrorMapperTest {
   @Test
   void shouldMapCamundaSearchExceptionWhenNotFound() {
     // given
-    final CamundaSearchException cse =
+    final var cse =
         new CamundaSearchException("Item not found", CamundaSearchException.Reason.NOT_FOUND);
 
     // when
@@ -116,7 +117,7 @@ public class GatewayErrorMapperTest {
   @Test
   void shouldMapCamundaSearchExceptionWhenNotUnique() {
     // given
-    final CamundaSearchException cse =
+    final var cse =
         new CamundaSearchException("Item not unique", CamundaSearchException.Reason.NOT_UNIQUE);
 
     // when
@@ -132,7 +133,7 @@ public class GatewayErrorMapperTest {
   @Test
   void shouldMapCamundaSearchExceptionWhenESClientCannotConnect() {
     // given
-    final CamundaSearchException cse =
+    final var cse =
         new CamundaSearchException(
             "Request failed",
             new ConnectException("No connection"),
@@ -152,7 +153,7 @@ public class GatewayErrorMapperTest {
   @Test
   void shouldMapCamundaSearchExceptionWhenESClientIOException() {
     // given
-    final CamundaSearchException cse =
+    final var cse =
         new CamundaSearchException(
             "Request failed",
             new IOException("Generic IO Error"),
@@ -172,7 +173,7 @@ public class GatewayErrorMapperTest {
   @Test
   void shouldMapCamundaSearchExceptionWhenOSClientCannotConnect() {
     // given
-    final CamundaSearchException cse =
+    final var cse =
         new CamundaSearchException(
             "Request failed",
             new ConnectException("No connection"),
@@ -192,7 +193,7 @@ public class GatewayErrorMapperTest {
   @Test
   void shouldMapCamundaSearchExceptionWhenOSClientIOException() {
     // given
-    final CamundaSearchException cse =
+    final var cse =
         new CamundaSearchException(
             "Request failed",
             new IOException("Generic IO Error"),
@@ -212,7 +213,7 @@ public class GatewayErrorMapperTest {
   @Test
   void shouldMapCamundaSearchExceptionWhenInvalidArgument() {
     // given
-    final CamundaSearchException cse =
+    final var cse =
         new CamundaSearchException(
             "Invalid argument provided",
             new IllegalArgumentException("Illegal argument"),
@@ -306,6 +307,21 @@ public class GatewayErrorMapperTest {
     assertThat(pd.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
     assertThat(pd.getDetail()).isEqualTo("Access denied");
     assertThat(pd.getTitle()).isEqualTo("FORBIDDEN");
+  }
+
+  @Test
+  void shouldMapCanceledRequestToCancelledProblem() {
+    // given
+    final var canceled =
+        GatewayErrorMapper.REQUEST_CANCELED_EXCEPTION_PROVIDER.apply("Request canceled");
+
+    // when
+    final var pd = GatewayErrorMapper.mapErrorToProblem(canceled);
+
+    // then
+    assertThat(pd.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
+    assertThat(pd.getTitle()).isEqualTo(CANCELLED.name());
+    assertThat(pd.getDetail()).isEqualTo("Request canceled");
   }
 
   // Sample custom ServiceException for testing

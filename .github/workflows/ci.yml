@@ -108,10 +108,8 @@ jobs:
     env:
       # renovate: datasource=github-releases depName=rhysd/actionlint
       ACTIONLINT_VERSION: '1.7.12'
-      # renovate: datasource=github-tags depName=open-policy-agent/conftest
-      CONFTEST_VERSION: '0.71.1'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -126,13 +124,20 @@ jobs:
             constant expression "false" in condition
             unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"
           use_shellcheck: true
-      - run: |
-          .github/scripts/download-with-retry.sh \
-            "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" \
-            "${RUNNER_TEMP}/conftest.tar.gz"
-          tar xzf "${RUNNER_TEMP}/conftest.tar.gz" -C "${RUNNER_TEMP}" conftest
-          rm -f "${RUNNER_TEMP}/conftest.tar.gz"
-          "${RUNNER_TEMP}/conftest" test --rego-version v0 -o github --policy .github .github/workflows/*.y*ml
+      - name: Install conftest
+        uses: ./.github/actions/setup-conftest
+      - name: Check workflows with the conftest policies
+        run: |
+          conftest test --rego-version v0 -o github --policy .github .github/workflows/*.y*ml
+      - name: Check reusable workflow calls
+        env:
+          CONFTEST_POLICY: .github/conftest/dispatch-call-types
+          CONFTEST_NAMESPACE: dispatch_call_types
+          CONFTEST_OUTPUT: github
+          CONFTEST_COMBINE: true # check all the input files together
+        run: |
+          conftest verify
+          conftest test .github/workflows/*.y*ml
       - name: Observe build status
         if: always()
         continue-on-error: true
@@ -168,7 +173,7 @@ jobs:
     permissions:
       id-token: write # Vault JWT login
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - name: Determine fetch depth for checkout
         id: depth
         run: |
@@ -206,7 +211,7 @@ jobs:
     permissions:
       id-token: write # Vault JWT login
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -238,27 +243,22 @@ jobs:
     timeout-minutes: 5
     permissions:
       id-token: write # Vault JWT login
-    env:
-      # renovate: datasource=github-tags depName=open-policy-agent/conftest
-      CONFTEST_VERSION: '0.71.1'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
           persist-credentials: false
       - name: Check for missing junit-vintage-engine
         run: .ci/scripts/ci/check-junit-vintage-engine.sh .
+      - name: Install conftest
+        uses: ./.github/actions/setup-conftest
+        if: ${{ !cancelled() }}
       - name: Check Surefire/Failsafe excludes keep the nested class default
         # Also report this check when the junit-vintage-engine check failed
         if: ${{ !cancelled() }}
         run: |
-          .github/scripts/download-with-retry.sh \
-            "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" \
-            "${RUNNER_TEMP}/conftest.tar.gz"
-          tar xzf "${RUNNER_TEMP}/conftest.tar.gz" -C "${RUNNER_TEMP}" conftest
-          rm -f "${RUNNER_TEMP}/conftest.tar.gz"
-          git ls-files -z '*pom.xml' | xargs -0 "${RUNNER_TEMP}/conftest" test --rego-version v0 -o github --parser xml --policy .github/conftest-pom
+          git ls-files -z '*pom.xml' | xargs -0 conftest test --rego-version v0 -o github --parser xml --policy .github/conftest-pom
       - name: Observe build status
         if: always()
         continue-on-error: true
@@ -282,7 +282,7 @@ jobs:
     env:
       TEST_OWNER: '@camunda/reliability-testing'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -293,7 +293,7 @@ jobs:
           go-version-file: load-tests/setup/test/go.mod
           cache-dependency-path: load-tests/setup/test/go.sum
       - name: Set up Helm
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           minimum_release_age: 15d
           install_args: helm
@@ -333,7 +333,7 @@ jobs:
     env:
       TEST_OWNER: '@camunda/reliability-testing'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -377,13 +377,13 @@ jobs:
     env:
       TEST_OWNER: '@camunda/reliability-testing'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
           persist-credentials: false
       - name: Set up Helm
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           minimum_release_age: 15d
           install_args: helm
@@ -418,7 +418,7 @@ jobs:
     permissions:
       id-token: write # Vault JWT login
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -473,7 +473,7 @@ jobs:
     permissions:
       id-token: write # Vault JWT login
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -509,7 +509,7 @@ jobs:
       id-token: write # Vault JWT login
     runs-on: gcp-perf-core-8-default
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -565,7 +565,7 @@ jobs:
             -Dquickly=true
             -DskipQaBuild=true
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -653,7 +653,7 @@ jobs:
       TEST_PRODUCT: Gradle
       TEST_TYPE: CI
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@08f6922ee1aeb45b5270ff62ce582fa7d85428a1 # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -707,7 +707,7 @@ jobs:
       TEST_PRODUCT: Gradle
       TEST_TYPE: CI
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -835,7 +835,7 @@ jobs:
       TEST_PRODUCT: Gradle
       TEST_TYPE: CI
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -900,7 +900,7 @@ jobs:
     permissions:
       id-token: write # Vault JWT login
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -960,7 +960,7 @@ jobs:
     permissions:
       id-token: write # Vault JWT login
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -997,10 +997,8 @@ jobs:
       ZEEBE_DISTRIBUTED_MODULES: ${{ steps.set-constants.outputs.distributed }}
       # Zeebe modules owned by the @camunda/core-features team
       ZEEBE_CLIENT_MODULES: ${{ steps.set-constants.outputs.client }}
-      # Extra modules for skipping in general-unit-tests, these modules are used in ZEEBE_EXPORTER_MODULES instead
-      GENERAL_UT_EXTRA_SKIP_MODULES: ${{ steps.set-constants.outputs.general_ut_extra_skip }}
-      # Zeebe, Operate, and Optimize modules that are required for a successful build
-      GENERAL_UT_DO_NOT_SKIP_MODULES: ${{ steps.set-constants.outputs.general_ut_do_not_skip }}
+      # All modules of the Zeebe UT shards above; general-unit-tests skips them
+      ZEEBE_UT_MODULES: ${{ steps.set-constants.outputs.zeebe_ut }}
       # Integration test module constants (computed dynamically from UT constants)
       # IT Distributed = ZEEBE_DISTRIBUTED_MODULES + ZEEBE_BACKUP_MODULES
       ZEEBE_IT_DISTRIBUTED_MODULES: ${{ steps.set-constants.outputs.it_distributed }}
@@ -1013,7 +1011,7 @@ jobs:
     timeout-minutes: 5
     permissions: { }
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - name: Set all test constants
         id: set-constants
         run: |
@@ -1022,21 +1020,21 @@ jobs:
           # ============================================================================
 
           # Zeebe modules owned by @camunda/core-features
-          CORE_FEATURES="':zeebe-auth',':camunda-load-tester',':zeebe-bpmn-model',':zeebe-dmn',':zeebe-expression-language',':zeebe-feel-integration',':zeebe-msgpack-core',':zeebe-msgpack-value',':zeebe-test-util',':zeebe-util',':zeebe-micrometer',':zeebe-db',':zeebe-workflow-engine',':zeebe-workflow-engine-api',':camunda-secret-store-api',':camunda-secret-store-file',':camunda-secret-store-aws',':camunda-secret-store-gcp',':camunda-secret-store-env',':camunda-secret-store-azure'"
+          CORE_FEATURES="':zeebe-auth',':camunda-load-tester',':zeebe-bpmn-model',':zeebe-dmn',':zeebe-expression-language',':zeebe-feel-integration',':zeebe-msgpack-core',':zeebe-msgpack-value',':zeebe-test-util',':zeebe-util',':zeebe-micrometer',':zeebe-db',':zeebe-workflow-engine',':zeebe-workflow-engine-api',':camunda-secret-store-api',':camunda-secret-store-file',':camunda-secret-store-aws',':camunda-secret-store-gcp',':camunda-secret-store-env',':camunda-secret-store-azure',':camunda-secret-store-hashicorp-vault'"
           PROTOCOL="':zeebe-protocol',':zeebe-protocol-asserts',':zeebe-protocol-impl',':zeebe-protocol-jackson',':zeebe-protocol-test-util'"
           GATEWAY="':zeebe-gateway',':zeebe-gateway-grpc',':zeebe-gateway-protocol',':zeebe-gateway-protocol-impl',':zeebe-gateway-rest'"
           EXPORTER="':zeebe-elasticsearch-exporter',':zeebe-opensearch-exporter',':camunda-exporter',':rdbms-exporter',':zeebe-exporter-api',':zeebe-exporter-common',':zeebe-exporter-test'"
           BACKUP="':zeebe-backup',':zeebe-backup-segment',':zeebe-backup-store-azure',':zeebe-backup-store-common',':zeebe-backup-store-filesystem',':zeebe-backup-store-gcs',':zeebe-backup-store-s3',':zeebe-backup-testkit'"
 
           # Zeebe modules owned by @camunda/zeebe-distributed-platform
-          DISTRIBUTED="':zeebe-atomix-cluster',':zeebe-atomix-messaging-api',':zeebe-atomix-utils',':zeebe-broker',':zeebe-broker-client',':zeebe-cluster-behavior-api',':zeebe-cluster-behavior-encoding',':zeebe-cluster-behavior-impl',':zeebe-cluster-config-api',':zeebe-cluster-config-impl',':zeebe-cluster-config-openapi',':zeebe-cluster-config-rest',':dynamic-node-id-provider',':zeebe-journal',':zeebe-log-format',':zeebe-log-records',':zeebe-logstreams',':zeebe-metadata-store-api',':zeebe-metadata-store-impl',':zeebe-metadata-store-in-memory',':zeebe-metadata-store-raft',':zeebe-metadata-store-testkit',':zeebe-restore',':zeebe-restore-standalone',':zeebe-scheduler',':zeebe-snapshots',':zeebe-stream-platform',':zeebe-transport'"
+          DISTRIBUTED="':zeebe-atomix-cluster',':zeebe-atomix-messaging-api',':zeebe-atomix-utils',':zeebe-broker',':zeebe-broker-client',':zeebe-cluster-behavior-api',':zeebe-cluster-behavior-encoding',':zeebe-cluster-behavior-impl',':zeebe-cluster-config-api',':zeebe-cluster-config-impl',':zeebe-cluster-config-openapi',':zeebe-cluster-config-rest',':dynamic-node-id-provider',':zeebe-journal',':zeebe-log-format',':zeebe-log-records',':zeebe-logstreams',':zeebe-metadata-store-api',':zeebe-metadata-store-impl',':zeebe-metadata-store-in-memory',':zeebe-metadata-store-raft',':zeebe-metadata-store-testkit',':zeebe-msgpack-codegen',':zeebe-restore',':zeebe-restore-standalone',':zeebe-scheduler',':zeebe-snapshots',':zeebe-stream-platform',':zeebe-transport'"
 
           # Zeebe modules owned by @camunda/core-features
           CLIENT="':camunda-client-java'"
 
-          # General UT configuration
-          GENERAL_UT_EXTRA_SKIP="camunda-exporter rdbms-exporter"
-          GENERAL_UT_DO_NOT_SKIP="zeebe-bom zeebe-build-tools zeebe-parent zeebe-qa zeebe-qa-util zeebe-qa-integration-tests zeebe-qa-update-tests zeebe-root"
+          # General UT skips the modules of all shards above, so a module runs in exactly one job.
+          # A module that is in no shard runs in General UT.
+          ZEEBE_UT="${CORE_FEATURES},${PROTOCOL},${GATEWAY},${EXPORTER},${BACKUP},${DISTRIBUTED},${CLIENT}"
 
           # ============================================================================
           # Integration Test Module Constants (computed from UT constants)
@@ -1066,8 +1064,7 @@ jobs:
             echo "backup=${BACKUP}"
             echo "distributed=${DISTRIBUTED}"
             echo "client=${CLIENT}"
-            echo "general_ut_extra_skip=${GENERAL_UT_EXTRA_SKIP}"
-            echo "general_ut_do_not_skip=${GENERAL_UT_DO_NOT_SKIP}"
+            echo "zeebe_ut=${ZEEBE_UT}"
 
             # IT constants
             echo "it_distributed=${IT_DISTRIBUTED}"
@@ -1162,6 +1159,17 @@ jobs:
               "docker-file": "camunda.Dockerfile",
               "owner": "@camunda/data-layer",
               "module": "Schema Manager",
+              "stressRun": 1
+            },
+            {
+              "group": "es9-index-migrator",
+              "name": "ES9 Index Migrator",
+              "maven-modules": "migration/es9-index-migrator",
+              "maven-build-threads": 1,
+              "maven-test-fork-count": 2,
+              "runs-on": "gcp-perf-core-8-default",
+              "owner": "@camunda/data-layer",
+              "module": "Migration",
               "stressRun": 1
             },
             {
@@ -1294,7 +1302,7 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
-  # Runs unit tests for all modules that are not Operate, Optimize, or Zeebe. This test will run any new modules that are added and are not included in setup-tests
+  # Runs unit tests for all modules that are not in a Zeebe UT shard and are not Optimize modules. This job runs any new module that is not added to a shard in setup-tests
   general-unit-tests:
     if: needs.detect-changes.outputs.java-code-changes == 'true'
     name: "General / Unit - Back End"
@@ -1306,7 +1314,7 @@ jobs:
     outputs:
       flakyTests: ${{ steps.analyze-test-run.outputs.flakyTests }}
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -1326,11 +1334,12 @@ jobs:
         run: echo "BUILD_OUTPUT_FILE_PATH=$(mktemp)" >> "$GITHUB_ENV"
       # shellcheck disabled because the list of modules needs to contain single quotes
       - name: Setup General UT Modules
-        run: |
-          bash .ci/scripts/ci/setup-general-ut.sh "${{ needs.setup-tests.outputs.GENERAL_UT_DO_NOT_SKIP_MODULES}}" "${{ needs.setup-tests.outputs.GENERAL_UT_EXTRA_SKIP_MODULES}}"
+        env:
+          ZEEBE_UT_MODULES: ${{ needs.setup-tests.outputs.ZEEBE_UT_MODULES }}
+        run: bash .ci/scripts/ci/setup-general-ut.sh "$ZEEBE_UT_MODULES"
       - name: Maven Test Build Unit
         shell: bash
-        # Modules in zeebe, operate, and optimize are skipped as they have dedicated unit test jobs
+        # Modules of the Zeebe UT shards and Optimize modules are skipped as they have dedicated unit test jobs
         #
         # we use the verify goal here as flaky test extraction is bound to the post-integration-test
         # phase of Maven https://maven.apache.org/guides/introduction/introduction-to-the-lifecycle.html#default-lifecycle
@@ -1351,7 +1360,7 @@ jobs:
           buildOutputFilePath: ${{ env.BUILD_OUTPUT_FILE_PATH }}
       - name: Upload test artifacts
         uses: ./.github/actions/collect-test-artifacts
-        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' }}
+        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' || steps.analyze-test-run.outputs.jvmCrashes != '' }}
         with:
           name: "General - [UT]"
       - name: Observe build status
@@ -1360,7 +1369,7 @@ jobs:
         uses: ./.github/actions/observe-build-status
         with:
           build_status: ${{ job.status }}
-          user_reason: ${{ (steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '' }}
+          user_reason: ${{ (steps.analyze-test-run.outputs.jvmCrashes != '') && 'jvm-crash' || ((steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '') }}
           detailed_junit_tests: true
           secret_vault_address: ${{ secrets.VAULT_ADDR }}
           secret_vault_jwtRole: ${{ secrets.VAULT_JWT_ROLE }}
@@ -1414,7 +1423,7 @@ jobs:
             owner: '@camunda/core-features'
             maven-modules: ${{ needs.setup-tests.outputs.ZEEBE_CLIENT_MODULES }}
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -1462,7 +1471,7 @@ jobs:
       - name: Upload test artifacts
         uses: ./.github/actions/collect-test-artifacts
         continue-on-error: true
-        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' }}
+        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' || steps.analyze-test-run.outputs.jvmCrashes != '' }}
         with:
           name: "[UT] Zeebe - ${{ matrix.component }} - ${{matrix.suite}}"
       - name: Write matrix outputs for test analysis
@@ -1482,7 +1491,7 @@ jobs:
         with:
           job_name: "zeebe-unit-tests/${{ matrix.component }}-${{matrix.suite}}"
           build_status: ${{ job.status }}
-          user_reason: ${{ (steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '' }}
+          user_reason: ${{ (steps.analyze-test-run.outputs.jvmCrashes != '') && 'jvm-crash' || ((steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '') }}
           detailed_junit_tests: true
           secret_vault_address: ${{ secrets.VAULT_ADDR }}
           secret_vault_jwtRole: ${{ secrets.VAULT_JWT_ROLE }}
@@ -1751,7 +1760,7 @@ jobs:
       # (.codeowners), instead of the workflow-level default @camunda/engineering-operations.
       TEST_OWNER: '@camunda/data-layer'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -1816,7 +1825,7 @@ jobs:
           buildOutputFilePath: ${{ env.BUILD_OUTPUT_FILE_PATH }}
       - name: Upload test artifacts
         uses: ./.github/actions/collect-test-artifacts
-        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' }}
+        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' || steps.analyze-test-run.outputs.jvmCrashes != '' }}
         with:
           name: "[IT] RDBMS (${{ matrix.stressRun }})"
       - name: Observe build status
@@ -1826,7 +1835,7 @@ jobs:
         with:
           job_name: ${{ format('rdbms-integration-tests{0}', matrix.stressRun != 1 && format('/{0}', matrix.stressRun) || '') }}
           build_status: ${{ job.status }}
-          user_reason: ${{ (steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '' }}
+          user_reason: ${{ (steps.analyze-test-run.outputs.jvmCrashes != '') && 'jvm-crash' || ((steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '') }}
           detailed_junit_tests: true
           secret_vault_address: ${{ secrets.VAULT_ADDR }}
           secret_vault_jwtRole: ${{ secrets.VAULT_JWT_ROLE }}
@@ -1849,7 +1858,7 @@ jobs:
       # (.codeowners), instead of the workflow-level default @camunda/engineering-operations.
       TEST_OWNER: '@camunda/data-layer'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -1893,6 +1902,19 @@ jobs:
           maven-extra-args: -T1C -PskipFrontendBuild
       - name: Create build output log file
         run: echo "BUILD_OUTPUT_FILE_PATH=$(mktemp)" >> "$GITHUB_ENV"
+      # A slow mcr.microsoft.com pull inside Testcontainers eats the 20 min job budget before any
+      # test runs (INC-9839). Best-effort pre-pull, bounded to ~6.5 min worst case. If it fails,
+      # Testcontainers pulls the image itself as before. Keep the tag in sync with
+      # MSSQLReplicationClusterContainer.
+      - name: Pre-pull MSSQL image
+        continue-on-error: true
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        with:
+          max_attempts: 2
+          retry_wait_seconds: 30
+          timeout_minutes: 3
+          shell: bash
+          command: docker pull mcr.microsoft.com/mssql/server:2025-CU5-ubuntu-22.04
       # Run the async-replication integration tests (tag "async-repl"), split out of the
       # general RDBMS ITs job so it only runs when replication-related code actually changes.
       - name: Maven Test Build Async Replication
@@ -1915,7 +1937,7 @@ jobs:
           buildOutputFilePath: ${{ env.BUILD_OUTPUT_FILE_PATH }}
       - name: Upload test artifacts
         uses: ./.github/actions/collect-test-artifacts
-        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' }}
+        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' || steps.analyze-test-run.outputs.jvmCrashes != '' }}
         with:
           name: "[IT] Async Replication"
       - name: Observe build status
@@ -1925,7 +1947,7 @@ jobs:
         with:
           job_name: async-replication-integration-tests
           build_status: ${{ job.status }}
-          user_reason: ${{ (steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '' }}
+          user_reason: ${{ (steps.analyze-test-run.outputs.jvmCrashes != '') && 'jvm-crash' || ((steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '') }}
           detailed_junit_tests: true
           secret_vault_address: ${{ secrets.VAULT_ADDR }}
           secret_vault_jwtRole: ${{ secrets.VAULT_JWT_ROLE }}
@@ -1981,7 +2003,7 @@ jobs:
         ports:
           - 5000:5000
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -2058,6 +2080,20 @@ jobs:
           push: true
       - name: Create build output log file
         run: echo "BUILD_OUTPUT_FILE_PATH=$(mktemp)" >> "$GITHUB_ENV"
+      # A slow mcr.microsoft.com pull inside Testcontainers eats the failsafe fork budget
+      # (failsafe.timeout=1200) and kills the fork with no failed test (INC-9839). Best-effort
+      # pre-pull, bounded to ~6.5 min worst case so the fork timeout still fires before the job
+      # timeout. If it fails, Testcontainers pulls the image itself as before.
+      - name: Pre-pull Azurite image
+        if: matrix.group == 'root'
+        continue-on-error: true
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        with:
+          max_attempts: 2
+          retry_wait_seconds: 30
+          timeout_minutes: 3
+          shell: bash
+          command: docker pull mcr.microsoft.com/azure-storage/azurite
       - name: Maven Test Build Integration
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2083,6 +2119,10 @@ jobs:
           ${TEST_FILTER:+-Dit.test="${TEST_FILTER}"}
           verify
           | tee "${BUILD_OUTPUT_FILE_PATH}"
+      - name: Previous minor reads our RocksDB files
+        if: matrix.group == 'zeebe-engine-modules'
+        timeout-minutes: 10
+        run: ./zeebe/zb-db/src/previous-minor/check.sh | tee -a "${BUILD_OUTPUT_FILE_PATH}"
       - name: Analyze Test Runs
         id: analyze-test-run
         if: always()
@@ -2092,7 +2132,7 @@ jobs:
           buildOutputFilePath: ${{ env.BUILD_OUTPUT_FILE_PATH }}
       - name: Upload test artifacts
         uses: ./.github/actions/collect-test-artifacts
-        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' }}
+        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' || steps.analyze-test-run.outputs.jvmCrashes != '' }}
         continue-on-error: true
         with:
           name: "[IT] ${{ matrix.name }} (${{ matrix.stressRun }})"
@@ -2113,7 +2153,7 @@ jobs:
         with:
           job_name: ${{ format('integration-tests/{0}{1}', matrix.group, matrix.stressRun != 1 && format('/{0}', matrix.stressRun) || '') }}
           build_status: ${{ job.status }}
-          user_reason: ${{ (steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '' }}
+          user_reason: ${{ (steps.analyze-test-run.outputs.jvmCrashes != '') && 'jvm-crash' || ((steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '') }}
           detailed_junit_tests: true
           secret_vault_address: ${{ secrets.VAULT_ADDR }}
           secret_vault_jwtRole: ${{ secrets.VAULT_JWT_ROLE }}
@@ -2134,7 +2174,7 @@ jobs:
     outputs:
       flakyTests: ${{ steps.analyze-test-run.outputs.flakyTests }}
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -2180,7 +2220,7 @@ jobs:
           buildOutputFilePath: ${{ env.BUILD_OUTPUT_FILE_PATH }}
       - name: Upload test artifacts
         uses: ./.github/actions/collect-test-artifacts
-        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' }}
+        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' || steps.analyze-test-run.outputs.jvmCrashes != '' }}
         with:
           name: "[UT] General - ArchUnit"
       - name: Observe build status
@@ -2189,7 +2229,7 @@ jobs:
         uses: ./.github/actions/observe-build-status
         with:
           build_status: ${{ job.status }}
-          user_reason: ${{ (steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '' }}
+          user_reason: ${{ (steps.analyze-test-run.outputs.jvmCrashes != '') && 'jvm-crash' || ((steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '') }}
           detailed_junit_tests: true
           secret_vault_address: ${{ secrets.VAULT_ADDR }}
           secret_vault_jwtRole: ${{ secrets.VAULT_JWT_ROLE }}
@@ -2218,7 +2258,7 @@ jobs:
       TEST_ELASTICSEARCH_IMAGE: docker.elastic.co/elasticsearch/elasticsearch:${{ needs.generate-db-versions.outputs.elasticsearch-9 }}
       DOCKER_PLATFORMS: "linux/arm64,linux/amd64" # build AMD64 last so it gets picked up by the test
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -2234,7 +2274,7 @@ jobs:
       - name: Upload Hadolint Results
         if: always()
         continue-on-error: ${{ github.event_name == 'merge_group' }}
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ./hadolint.sarif
       - uses: ./.github/actions/setup-build
@@ -2363,7 +2403,7 @@ jobs:
         # we use the verify goal here as flaky test extraction is bound to the post-integration-test
         # phase of Maven https://maven.apache.org/guides/introduction/introduction-to-the-lifecycle.html#default-lifecycle
         run: >
-          ./mvnw -pl dist/ --no-snapshot-updates -DskipChecks -Dassembly.skipAssembly=true
+          ./mvnw -pl dist/,zeebe/broker --no-snapshot-updates -DskipChecks -Dassembly.skipAssembly=true
           -DskipUTs -Dit.test=*DockerIT -Dfailsafe.rerunFailingTestsCount=${{ env.FLAKY_TEST_RERUN_COUNT }}
           -P parallel-tests,extract-flaky-tests
           -Dcamunda.docker.test.enabled=true
@@ -2379,7 +2419,7 @@ jobs:
           buildOutputFilePath: ${{ env.BUILD_OUTPUT_FILE_PATH }}
       - name: Upload test artifacts
         uses: ./.github/actions/collect-test-artifacts
-        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' }}
+        if: ${{ failure() || cancelled() || steps.analyze-test-run.outputs.flakyTests != '' || steps.analyze-test-run.outputs.jvmCrashes != '' }}
         with:
           name: "[IT] Camunda Docker Tests"
       - name: Observe build status
@@ -2393,7 +2433,7 @@ jobs:
           secret_vault_jwtRole: ${{ secrets.VAULT_JWT_ROLE }}
           secret_vault_jwtPath: ${{ secrets.VAULT_JWT_PATH }}
           secret_vault_jwtAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
-          user_reason: ${{ (steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '' }}
+          user_reason: ${{ (steps.analyze-test-run.outputs.jvmCrashes != '') && 'jvm-crash' || ((steps.analyze-test-run.outputs.flakyTests != '') && 'flaky-tests' || '') }}
 
   detect-new-flaky-tests:
     name: detect new flaky tests
@@ -2599,7 +2639,7 @@ jobs:
       - name: Login to Google Cloud
         if: steps.check.outputs.has_flaky_tests == 'true'
         id: auth
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
           credentials_json: ${{ fromJSON(steps.secrets.outputs.secrets).gcloud_sa_key }}
 
@@ -2676,7 +2716,7 @@ jobs:
       run:
         working-directory: ${{ env.CLIENT_DIR }}
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -2730,7 +2770,7 @@ jobs:
       id-token: write # Vault JWT login
       contents: write  # required by Dependency Submission API
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -2739,7 +2779,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       # HeroDevs NES artifacts (e.g. spring-boot-dependencies on stable) are private and served from
-      # Nexus, so the snapshot resolution needs authenticated access via the nexus.camunda.cloud mirror.
+      # Nexus, so the snapshot resolution needs authenticated access via the nexus.camunda.cloud mirror,
+      # using the monorepo's read-only Nexus account.
       - name: Import secrets
         id: secrets
         uses: ./.github/actions/vault-action-with-retry
@@ -2750,19 +2791,19 @@ jobs:
           path: ${{ secrets.VAULT_JWT_PATH }}
           jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
           secrets: |
-            secret/data/github.com/organizations/camunda NEXUS_USR;
-            secret/data/github.com/organizations/camunda NEXUS_PSW;
+            secret/data/products/camunda/ci/nexus USER | NEXUS_MIRROR_USER;
+            secret/data/products/camunda/ci/nexus PASSWORD | NEXUS_MIRROR_PASSWORD;
       - name: Configure Maven credentials
         uses: s4u/maven-settings-action@4cfd36368400327fd45dcb28f190ae7b85533deb # v4.1.0
         with:
           githubServer: false
           servers: |
             [{
-              "id": "camunda-nexus",
-              "username": "${{ fromJSON(steps.secrets.outputs.secrets).NEXUS_USR }}",
-              "password": "${{ fromJSON(steps.secrets.outputs.secrets).NEXUS_PSW }}"
+              "id": "nexus-mirror",
+              "username": "${{ fromJSON(steps.secrets.outputs.secrets).NEXUS_MIRROR_USER }}",
+              "password": "${{ fromJSON(steps.secrets.outputs.secrets).NEXUS_MIRROR_PASSWORD }}"
             }]
-          mirrors: '[{"url": "https://repository.nexus.camunda.cloud/content/groups/internal/", "id": "camunda-nexus", "mirrorOf": "*", "name": "camunda Nexus"}]'
+          mirrors: '[{"url": "https://repository.nexus.camunda.cloud/content/groups/internal/", "id": "nexus-mirror", "mirrorOf": "*", "name": "camunda Nexus"}]'
       - name: Submit Maven dependency snapshot
         id: submit
         uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c # v6.0.1
@@ -2807,12 +2848,12 @@ jobs:
       pull-requests: write
       actions: read  # required to list snapshot-workflow runs for base resolution (Workstream D)
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check for vulnerable dependencies
-        uses: camunda/infra-global-github-actions/dependency-vuln-check@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+        uses: camunda/infra-global-github-actions/dependency-vuln-check@aef3af41691099a4578ee503384d003eb1a1fa46 # main
         with:
           base-sha: ${{ github.event.pull_request.base.sha }}
           head-sha: ${{ github.event.pull_request.head.sha }}
@@ -2889,7 +2930,7 @@ jobs:
       run:
         working-directory: ${{ env.SUITE_DIR }}
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -2930,7 +2971,7 @@ jobs:
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
     if: needs.detect-changes.outputs.protobuf-changes == 'true'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -2983,7 +3024,7 @@ jobs:
       # renovate: datasource=npm depName=@camunda8/spectral-cli
       SPECTRAL_VERSION: '6.16.1'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -3059,7 +3100,7 @@ jobs:
     env:
       VERIFIER_DIR: .github/scripts/x-added-in-version-check
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - name: Checkout PR
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
@@ -3139,9 +3180,9 @@ jobs:
     env:
       CHECK_DIR: .github/scripts/oas-breaking-change-check
       # renovate: datasource=github-releases depName=oasdiff/oasdiff
-      OASDIFF_VERSION: '1.44.0'
+      OASDIFF_VERSION: '1.46.0'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -3256,7 +3297,7 @@ jobs:
       TEST_TYPE: Build
       CLIENT_DIR: webapp/client
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -3316,9 +3357,9 @@ jobs:
       id-token: write # Vault JWT login
     env:
       # renovate: datasource=npm depName=renovate
-      RENOVATE_VERSION: '45.17.0'
+      RENOVATE_VERSION: '45.44.4'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -3365,7 +3406,7 @@ jobs:
     permissions:
       id-token: write # Vault JWT login
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -3376,6 +3417,8 @@ jobs:
           packages: bats libxml2-utils
       - name: Run ci-relevance tests
         run: bats .github/scripts/ci-relevance/check.bats
+      - name: Test build credential selection
+        run: bats .github/actions/setup-build/select-secrets.bats
       - name: Run Optimize Docker start script tests
         run: bats optimize/docker/test/optimize.bats
       - name: Run flattened-pom validation tests
@@ -3439,7 +3482,7 @@ jobs:
     permissions:
       id-token: write # Vault JWT login
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -3636,7 +3679,7 @@ jobs:
       cancel-in-progress: false
       queue: max
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -3660,20 +3703,20 @@ jobs:
           path: ${{ secrets.VAULT_JWT_PATH }}
           jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
           secrets: |
-            secret/data/github.com/organizations/camunda NEXUS_USR;
-            secret/data/github.com/organizations/camunda NEXUS_PSW;
+            secret/data/products/camunda/ci/nexus USER | NEXUS_MIRROR_USER;
+            secret/data/products/camunda/ci/nexus PASSWORD | NEXUS_MIRROR_PASSWORD;
       - name: Check time since last snapshot deploy
         if: steps.deploy-check.outputs.deploy == 'true'
         id: snapshot-gate
         env:
-          NEXUS_USR: ${{ fromJSON(steps.nexus-secrets.outputs.secrets || '{}').NEXUS_USR }}
-          NEXUS_PSW: ${{ fromJSON(steps.nexus-secrets.outputs.secrets || '{}').NEXUS_PSW }}
+          NEXUS_MIRROR_USER: ${{ fromJSON(steps.nexus-secrets.outputs.secrets || '{}').NEXUS_MIRROR_USER }}
+          NEXUS_MIRROR_PASSWORD: ${{ fromJSON(steps.nexus-secrets.outputs.secrets || '{}').NEXUS_MIRROR_PASSWORD }}
           MIN_INTERVAL_HOURS: '3'
           MARKER_ARTIFACT: io/camunda/zeebe-protocol
         run: |
           version="$(grep -m1 '<version>' pom.xml | sed -E 's|.*<version>([^<]+)</version>.*|\1|')"
           url="https://repository.nexus.camunda.cloud/content/groups/internal/${MARKER_ARTIFACT}/${version}/maven-metadata.xml"
-          stamp=$(curl -sf --retry 3 --retry-all-errors -u "${NEXUS_USR}:${NEXUS_PSW}" "${url}" \
+          stamp=$(curl -sf --retry 3 --retry-all-errors -u "${NEXUS_MIRROR_USER}:${NEXUS_MIRROR_PASSWORD}" "${url}" \
                   | sed -n 's:.*<lastUpdated>\([0-9]\{14\}\)</lastUpdated>.*:\1:p' | head -n 1) || true
           if [[ -z "${stamp}" ]]; then
             echo "::warning::No lastUpdated at ${url}; deploying without debounce."
@@ -3785,7 +3828,7 @@ jobs:
       cancel-in-progress: false
       queue: max
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:
@@ -3880,7 +3923,7 @@ jobs:
     env:
       TEST_OWNER: '@camunda/core-features'
     steps:
-      - uses: camunda/infra-global-github-actions/start-build-monitor@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+      - uses: camunda/infra-global-github-actions/start-build-monitor@aef3af41691099a4578ee503384d003eb1a1fa46 # main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: ${{ fromJSON(env.SHALLOW_CHECKOUT_TIMEOUT_MIN) }}
         with:

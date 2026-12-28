@@ -606,7 +606,7 @@ To run a specific workload profile, use one of the named targets:
 make latency   # 1 instance/s, 1 worker — low-throughput, useful for latency measurements
 make typical   # 50 instances/s, 6 workers, typical_process BPMN
 make realistic # Realistic multi-instance benchmark (values from camunda-load-tests-helm)
-make stress    # 300 instances/s (650 with secondary_storage=none), stress regression test at the SLO load, also disables consistency check overhead
+make stress    # 650 instances/s (700 without secondary storage, 550 for other storages), stress regression test at the SLO load, also disables consistency check overhead
 make archiver  # Multi-instance archiver scenario (no workers)
 ```
 
@@ -787,10 +787,12 @@ There should not be any need to update `.github/renovate.json5` when a new versi
 _You need a Kubernetes Cluster at your disposal to run the load test itself, which then connects to your Camunda SaaS Cluster._
 
 ```sh
-./newCloudLoadTest.sh <namespace>
+./newCloudLoadTest.sh <namespace> [ttl_days]
 ```
 
 Similar to the `newLoadTest.sh`, it will create a new Kubernetes namespace and a new folder with the given name.
+The namespace gets a `deadline-date` label (`ttl_days` from today, default 1), and the daily TTL cleanup workflow (04:00 UTC, benchmark cluster only) deletes it on that date.
+To keep it longer, run `kubectl label namespace <namespace> deadline-date=<YYYY-MM-DD> --overwrite`, with the day after the last day you need it.
 Afterwards, we can deploy our load test applications (via the [Load Test Helm Chart](https://github.com/camunda/camunda-load-tests-helm)).
 
 Before doing that, you need to provide the Camunda SaaS credentials for the cluster you want to test. The `newCloudLoadTest.sh` script has already created a `credentials.txt` file inside the newly created namespace folder.

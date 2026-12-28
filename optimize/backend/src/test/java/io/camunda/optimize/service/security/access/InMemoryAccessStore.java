@@ -13,12 +13,15 @@ import io.camunda.optimize.dto.optimize.access.GroupMemberDto;
 import io.camunda.optimize.dto.optimize.access.MappingRuleDto;
 import io.camunda.optimize.dto.optimize.access.RoleDto;
 import io.camunda.optimize.dto.optimize.access.RoleMemberDto;
+import io.camunda.optimize.dto.optimize.access.TenantDto;
+import io.camunda.optimize.dto.optimize.access.TenantMemberDto;
 import io.camunda.optimize.dto.optimize.query.sorting.SortOrder;
 import io.camunda.optimize.dto.optimize.rest.Page;
 import io.camunda.optimize.service.db.repository.AuthorizationRepository;
 import io.camunda.optimize.service.db.repository.GroupRepository;
 import io.camunda.optimize.service.db.repository.MappingRuleRepository;
 import io.camunda.optimize.service.db.repository.RoleRepository;
+import io.camunda.optimize.service.db.repository.TenantRepository;
 import io.camunda.security.api.model.authz.AuthorizationOwnerType;
 import io.camunda.security.api.model.authz.AuthorizationResourceType;
 import io.camunda.security.api.model.authz.EntityType;
@@ -29,6 +32,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -128,6 +132,17 @@ final class InMemoryAccessStore {
     }
 
     @Override
+    public void removeMemberFromAllRoles(final EntityType memberType, final String memberId) {
+      members
+          .values()
+          .forEach(
+              roleMembers ->
+                  roleMembers.removeIf(
+                      member ->
+                          member.memberType() == memberType && member.memberId().equals(memberId)));
+    }
+
+    @Override
     public Set<String> getRoleIdsOfMembers(
         final EntityType memberType, final Collection<String> memberIds) {
       return members.entrySet().stream()
@@ -159,8 +174,31 @@ final class InMemoryAccessStore {
     }
 
     @Override
+    public Page<GroupDto> search(final int offset, final int limit) {
+      final List<GroupDto> sorted =
+          groups.values().stream().sorted(Comparator.comparing(GroupDto::groupId)).toList();
+      return new Page<>(
+          offset,
+          limit,
+          (long) sorted.size(),
+          "groupId",
+          SortOrder.ASC,
+          sorted.stream().skip(offset).limit(limit).toList());
+    }
+
+    @Override
     public void upsert(final GroupDto group) {
       groups.put(group.groupId(), group);
+    }
+
+    @Override
+    public boolean insertIfAbsent(final GroupDto group) {
+      if (groups.containsKey(group.groupId())) {
+        return false;
+      }
+      members.remove(group.groupId());
+      groups.put(group.groupId(), group);
+      return true;
     }
 
     @Override
@@ -175,22 +213,49 @@ final class InMemoryAccessStore {
     }
 
     @Override
+    public Page<GroupMemberDto> searchMembers(
+        final String groupId, final int offset, final int limit) {
+      final List<GroupMemberDto> sorted =
+          getMembers(groupId).stream()
+              .sorted(
+                  Comparator.comparing(GroupMemberDto::memberId)
+                      .thenComparing(GroupMemberDto::memberType))
+              .toList();
+      return new Page<>(
+          offset,
+          limit,
+          (long) sorted.size(),
+          "memberId",
+          SortOrder.ASC,
+          sorted.stream().skip(offset).limit(limit).toList());
+    }
+
+    @Override
     public List<GroupMemberDto> getMembersIfExists(final String groupId) {
       return groups.containsKey(groupId) ? getMembers(groupId) : List.of();
     }
 
     @Override
-    public void addMember(final String groupId, final GroupMemberDto member) {
+    public boolean addMember(final String groupId, final GroupMemberDto member) {
       final List<GroupMemberDto> groupMembers =
           members.computeIfAbsent(groupId, ignored -> new ArrayList<>());
-      if (!groupMembers.contains(member)) {
-        groupMembers.add(member);
-      }
+      return !groupMembers.contains(member) && groupMembers.add(member);
     }
 
     @Override
-    public void removeMember(final String groupId, final GroupMemberDto member) {
-      members.getOrDefault(groupId, new ArrayList<>()).remove(member);
+    public boolean removeMember(final String groupId, final GroupMemberDto member) {
+      return members.getOrDefault(groupId, new ArrayList<>()).remove(member);
+    }
+
+    @Override
+    public void removeMemberFromAllGroups(final EntityType memberType, final String memberId) {
+      members
+          .values()
+          .forEach(
+              list ->
+                  list.removeIf(
+                      member ->
+                          member.memberType() == memberType && member.memberId().equals(memberId)));
     }
 
     @Override
@@ -209,6 +274,127 @@ final class InMemoryAccessStore {
     }
   }
 
+  static final class InMemoryTenants implements TenantRepository {
+
+    private final Map<String, TenantDto> tenants = new HashMap<>();
+    private final Map<String, List<TenantMemberDto>> members = new HashMap<>();
+
+    @Override
+    public Optional<TenantDto> get(final String tenantId) {
+      return Optional.ofNullable(tenants.get(tenantId));
+    }
+
+    @Override
+    public List<TenantDto> getAll() {
+      return List.copyOf(tenants.values());
+    }
+
+    @Override
+    public List<TenantDto> getByIds(final Collection<String> tenantIds) {
+      return tenantIds.stream().map(tenants::get).filter(Objects::nonNull).toList();
+    }
+
+    @Override
+    public Page<TenantDto> search(final int offset, final int limit) {
+      final List<TenantDto> sorted =
+          tenants.values().stream().sorted(Comparator.comparing(TenantDto::tenantId)).toList();
+      return new Page<>(
+          offset,
+          limit,
+          (long) sorted.size(),
+          "tenantId",
+          SortOrder.ASC,
+          sorted.stream().skip(offset).limit(limit).toList());
+    }
+
+    @Override
+    public void upsert(final TenantDto tenant) {
+      tenants.put(tenant.tenantId(), tenant);
+    }
+
+    @Override
+    public boolean insertIfAbsent(final TenantDto tenant) {
+      if (tenants.containsKey(tenant.tenantId())) {
+        return false;
+      }
+      members.remove(tenant.tenantId());
+      tenants.put(tenant.tenantId(), tenant);
+      return true;
+    }
+
+    @Override
+    public void delete(final String tenantId) {
+      tenants.remove(tenantId);
+      members.remove(tenantId);
+    }
+
+    @Override
+    public List<TenantMemberDto> getMembers(final String tenantId) {
+      return List.copyOf(members.getOrDefault(tenantId, List.of()));
+    }
+
+    @Override
+    public Page<TenantMemberDto> searchMembers(
+        final String tenantId, final int offset, final int limit) {
+      final List<TenantMemberDto> sorted =
+          getMembers(tenantId).stream()
+              .sorted(
+                  Comparator.comparing(TenantMemberDto::memberId)
+                      .thenComparing(TenantMemberDto::memberType))
+              .toList();
+      return new Page<>(
+          offset,
+          limit,
+          (long) sorted.size(),
+          "memberId",
+          SortOrder.ASC,
+          sorted.stream().skip(offset).limit(limit).toList());
+    }
+
+    @Override
+    public List<TenantMemberDto> getMembersIfExists(final String tenantId) {
+      return tenants.containsKey(tenantId) ? getMembers(tenantId) : List.of();
+    }
+
+    @Override
+    public boolean addMember(final String tenantId, final TenantMemberDto member) {
+      final List<TenantMemberDto> tenantMembers =
+          members.computeIfAbsent(tenantId, ignored -> new ArrayList<>());
+      return !tenantMembers.contains(member) && tenantMembers.add(member);
+    }
+
+    @Override
+    public boolean removeMember(final String tenantId, final TenantMemberDto member) {
+      return members.getOrDefault(tenantId, new ArrayList<>()).remove(member);
+    }
+
+    @Override
+    public Set<String> getTenantIdsOfMembers(
+        final EntityType memberType, final Collection<String> memberIds) {
+      return members.entrySet().stream()
+          .filter(
+              entry ->
+                  entry.getValue().stream()
+                      .anyMatch(
+                          member ->
+                              member.memberType() == memberType
+                                  && memberIds.contains(member.memberId())))
+          .map(Map.Entry::getKey)
+          .collect(Collectors.toSet());
+    }
+
+    @Override
+    public void removeMemberFromAllTenants(final EntityType memberType, final String memberId) {
+      members
+          .values()
+          .forEach(
+              tenantMembers ->
+                  tenantMembers.removeIf(
+                      member ->
+                          member.memberType() == memberType && member.memberId().equals(memberId)));
+    }
+  }
+
   static final class InMemoryMappingRules implements MappingRuleRepository {
 
     private final Map<String, MappingRuleDto> mappingRules = new HashMap<>();
@@ -219,8 +405,30 @@ final class InMemoryAccessStore {
     }
 
     @Override
+    public Optional<MappingRuleDto> getByClaim(final String claimName, final String claimValue) {
+      return mappingRules.values().stream()
+          .filter(r -> r.claimName().equals(claimName) && r.claimValue().equals(claimValue))
+          .findFirst();
+    }
+
+    @Override
     public List<MappingRuleDto> getAll() {
       return List.copyOf(mappingRules.values());
+    }
+
+    @Override
+    public Page<MappingRuleDto> search(final int offset, final int limit) {
+      final List<MappingRuleDto> sorted =
+          mappingRules.values().stream()
+              .sorted(Comparator.comparing(MappingRuleDto::mappingRuleId))
+              .toList();
+      return new Page<>(
+          offset,
+          limit,
+          (long) sorted.size(),
+          "mappingRuleId",
+          SortOrder.ASC,
+          sorted.stream().skip(offset).limit(limit).toList());
     }
 
     @Override

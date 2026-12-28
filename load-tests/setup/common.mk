@@ -50,8 +50,7 @@
 #   of 1 hour. A stress test lasts 45 minutes, so with the default it would never archive.
 #   The dual region exporters take the wait period (scenario_stress_archive_wait) directly, because
 #   they replace the exporter that the flag configures.
-#   Set it empty for versions that do not take the helm flag (8.8 sets it in its override
-#   file, 8.7 has no Camunda Exporter).
+#   Set it empty for versions that do not take the helm flag (8.7 has no Camunda Exporter).
 #
 # - cluster_rebalance_supported
 #   Set to `false` for versions without the `/cluster/v2/rebalance` endpoint (before 8.10),
@@ -126,13 +125,13 @@ else ifeq ($(scenario),stress)
 ifeq ($(scenario_stress_override_key),)
 $(error scenario=stress requires scenario_stress_override_key to be declared by the version Makefile)
 endif
-# Without secondary storage the exporters do no indexing work, so the cluster sustains a higher rate.
-# Keep the rates in sync with load-tests/docs/scripts/optimal.json, which the PR benchmark comment shows.
-ifeq ($(secondary_storage),none)
-_scenario_load_test_flags = --set load-tester.starter.rate=650
-else
-_scenario_load_test_flags = --set load-tester.starter.rate=300
-endif
+# Regression rate per storage and protocol, defined with its measurements in capacity.json
+# (https://github.com/camunda/camunda/issues/73728). Keep load-tests/docs/scripts/optimal.json in sync
+# for the variants the PR benchmark comment shows.
+_stress_protocol = $(if $(filter true,$(prefer_rest)),rest,grpc)
+_common_mk_dir := $(dir $(lastword $(MAKEFILE_LIST)))
+_stress_rate = $(shell python3 $(_common_mk_dir)capacity.py $(secondary_storage) $(_stress_protocol))
+_scenario_load_test_flags = --set load-tester.starter.rate=$(_stress_rate)
 # CUSTOMIZATION: archive after 1 minute so the 45 minute stress test exercises the archiver, the
 # default of 1 hour would never archive within the test.
 _scenario_platform_flags = --set-file '$(scenario_stress_override_key)./camunda-platform-override-values.yaml' $(scenario_stress_archive_wait_flag)
@@ -283,9 +282,9 @@ platform_values += -f camunda-platform-values-dual-region.yaml \
 	--set-string global.zeebeClusterName=$(_dual_region_cluster_name)
 endif
 
-# Disable Optimize if not enabled (or when there is no secondary storage backend;
-# stable-branch workflows pass `enable_optimize=true` on the make command line,
-# which overrides the `enable_optimize ?= false` baked by newLoadTest.sh).
+# Disable Optimize if not enabled (or when there is no secondary storage backend).
+# The workflows do not pass enable_optimize to make, so the value baked into the
+# Makefile by newLoadTest.sh decides.
 ifeq ($(secondary_storage),none)
 	platform_values += --set optimize.enabled=false
 else ifneq ($(enable_optimize),true)

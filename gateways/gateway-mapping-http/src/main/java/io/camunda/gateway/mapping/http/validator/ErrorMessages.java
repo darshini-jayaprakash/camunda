@@ -36,6 +36,10 @@ public final class ErrorMessages {
   public static final String ERROR_MESSAGE_MISSING_TENANT =
       "Expected to handle request %s with multi-tenancy enabled, but no tenant identifier was provided";
   public static final String ERROR_MESSAGE_ONLY_ONE_FIELD = "Only one of %s is allowed";
+  public static final String ERROR_MESSAGE_ONLY_ONE_RUNTIME_INSTRUCTION_OF_TYPE =
+      "Only one runtime instruction of type %s is allowed, but got %d";
+  public static final String ERROR_MESSAGE_RUNTIME_INSTRUCTION_WITH_AWAIT_COMPLETION =
+      "Runtime instruction of type %s is not supported when awaitCompletion is true";
   public static final String ERROR_MESSAGE_VERSION_TAG_REQUIRES_ID =
       "processDefinitionVersionTag can only be set when using processDefinitionId";
   public static final String ERROR_MESSAGE_INVALID_EMAIL = "The provided email '%s' is not valid";
@@ -62,6 +66,8 @@ public final class ErrorMessages {
       "includeVariables names %d variables, but at most %d are allowed";
   public static final String ERROR_MESSAGE_NULL_INCLUDE_VARIABLE =
       "includeVariables must not contain null values";
+  public static final String ERROR_MESSAGE_NULL_ACTIVATE_ELEMENT =
+      "The activateElements list must not contain null entries";
   public static final String ERROR_MESSAGE_PAGE_LIMIT_TOO_HIGH_WITH_INCLUDE_VARIABLES =
       "page.limit is %d, but at most %d are allowed when includeVariables is set";
   public static final String ERROR_MESSAGE_INVALID_METADATA_VALUE_TYPE =

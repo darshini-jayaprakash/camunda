@@ -8,6 +8,7 @@
 
 import styled from 'styled-components';
 import {styles} from '@carbon/type';
+import {Button} from '@carbon/react';
 
 const Container = styled.section`
 	height: 100%;
@@ -19,13 +20,32 @@ const Container = styled.section`
 const Header = styled.header`
 	display: flex;
 	flex-direction: column;
-	gap: var(--cds-spacing-03);
-	padding: 0 var(--cds-spacing-05) var(--cds-spacing-04);
+	max-height: calc(100% * 2 / 3);
+	overflow-y: auto;
+	gap: var(--cds-spacing-02);
+	padding: 0 var(--cds-spacing-05) var(--cds-spacing-02);
 	border-bottom: 1px solid var(--cds-border-subtle-01);
 `;
 
-const BackButtonContainer = styled.div`
-	margin-left: calc(-1 * var(--cds-spacing-05));
+const HeadingRow = styled.div`
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--cds-spacing-03);
+`;
+
+const BackButton = styled(Button)`
+	&& {
+		margin-left: calc(-1 * var(--cds-spacing-05));
+		padding-inline-end: var(--cds-spacing-05);
+		gap: var(--cds-spacing-03);
+	}
+
+	&& .cds--btn__icon {
+		position: static;
+		order: -1;
+		margin: 0;
+	}
 `;
 
 const Title = styled.h3`
@@ -41,25 +61,59 @@ const Title = styled.h3`
 	}
 `;
 
+const InlineCode = styled.code`
+	padding: var(--cds-spacing-01) var(--cds-spacing-02);
+	border-radius: 4px;
+	background-color: var(--cds-layer-accent-01);
+	font-family: var(--cds-code-01-font-family);
+	font-size: 0.85em;
+`;
+
 const Facts = styled.dl`
-	display: grid;
-	grid-template-columns: max-content minmax(0, 1fr);
-	column-gap: var(--cds-spacing-05);
-	row-gap: var(--cds-spacing-02);
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--cds-spacing-02) var(--cds-spacing-06);
 	${styles.bodyCompact01};
+
+	> div {
+		display: grid;
+		grid-template-columns: max-content minmax(0, 1fr);
+		align-items: center;
+		column-gap: var(--cds-spacing-03);
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	> div:last-child {
+		flex: 1 1 14rem;
+	}
 
 	dt {
 		color: var(--cds-text-secondary);
-	}
-
-	dd {
-		min-width: 0;
 	}
 `;
 
 const Count = styled.p`
 	${styles.helperText01};
+	margin-inline-start: auto;
 	color: var(--cds-text-secondary);
+`;
+
+const HeaderNote = styled.p`
+	display: flex;
+	flex-direction: column;
+	${styles.helperText01};
+	color: var(--cds-text-secondary);
+`;
+
+const GapHeading = styled.span`
+	display: inline-flex;
+	align-items: center;
+	gap: var(--cds-spacing-02);
+
+	svg {
+		fill: var(--cds-support-info);
+	}
 `;
 
 const FilterControls = styled.div`
@@ -83,6 +137,16 @@ const ScrollContainer = styled.div`
 	container-type: inline-size;
 	background-color: var(--cds-layer);
 
+	.cds--data-table-content {
+		overflow-x: visible;
+	}
+
+	thead {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+	}
+
 	th {
 		white-space: nowrap;
 	}
@@ -92,7 +156,7 @@ const ScrollContainer = styled.div`
 		overflow-wrap: anywhere;
 	}
 
-	tr[data-parent-row] td:nth-child(5) {
+	tr[data-parent-row] td:nth-child(4) {
 		min-width: 10rem;
 	}
 
@@ -101,14 +165,14 @@ const ScrollContainer = styled.div`
 	}
 `;
 
-const GapMarker = styled.div`
-	position: sticky;
-	inset-inline-start: 0;
-	padding: var(--cds-spacing-03) var(--cds-spacing-05);
+const CurrentValue = styled.div`
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: var(--cds-spacing-03);
 
-	.cds--inline-notification {
-		max-width: none;
-		margin: 0;
+	> :last-child {
+		margin-block: calc(-1 * var(--cds-spacing-02));
 	}
 `;
 
@@ -155,6 +219,10 @@ const TwoLines = styled.span`
 	flex-direction: column;
 `;
 
+const ActorLines = styled(TwoLines)`
+	min-width: 3.5rem;
+`;
+
 const SecondaryLine = styled.span`
 	${styles.helperText01};
 	color: var(--cds-text-secondary);
@@ -192,7 +260,8 @@ const DiffContainer = styled.div`
 
 const DiffColumns = styled.div`
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
 	gap: var(--cds-spacing-05);
 `;
 
@@ -206,15 +275,7 @@ const DiffColumnHeader = styled.div`
 	${styles.label01};
 `;
 
-const Placeholder = styled.span`
-	font-style: italic;
-`;
-
 const FullDiffContent = styled.div`
-	display: flex;
-	flex-direction: column;
-	gap: var(--cds-spacing-02);
-
 	&:focus {
 		outline: none;
 	}
@@ -257,19 +318,24 @@ const MessageContainer = styled.div`
 export {
 	Container,
 	Header,
-	BackButtonContainer,
+	BackButton,
+	HeadingRow,
 	Title,
+	InlineCode,
 	Facts,
 	Count,
+	HeaderNote,
+	GapHeading,
 	FilterControls,
 	FilterChip,
 	ScrollContainer,
-	GapMarker,
+	CurrentValue,
 	ValuePreview,
 	ValueCellPreview,
 	ElementButton,
 	IdentifierText,
 	TwoLines,
+	ActorLines,
 	SecondaryLine,
 	InlineError,
 	MessageContainer,
@@ -277,7 +343,6 @@ export {
 	DiffContainer,
 	DiffColumns,
 	DiffColumnHeader,
-	Placeholder,
 	FullDiffContent,
 	Meta,
 	DetailsActions,

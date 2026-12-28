@@ -6,27 +6,32 @@
  * except in compliance with the Camunda License 1.0.
  */
 
-import {useEffect, useRef} from 'react';
-import {useTranslation} from 'react-i18next';
+import {useEffect, useId, useRef} from 'react';
+import {Trans, useTranslation} from 'react-i18next';
 import {Button, DataTableSkeleton, IconButton, Tag} from '@carbon/react';
-import {ArrowLeft, Close, Filter} from '@carbon/react/icons';
+import {ArrowLeft, Close, Filter, InformationFilled} from '@carbon/react/icons';
 import {EmptyMessage} from '#/operate/shared/EmptyMessage/EmptyMessage';
 import {ErrorMessage} from '#/operate/shared/ErrorMessage/ErrorMessage';
 import {useVariableHistory} from './useVariableHistory';
 import {useVariableHistoryFilterFocus} from './useVariableHistoryFilterFocus';
 import {VariableHistoryTable} from './VariableHistoryTable';
 import {VariableHistoryError} from './VariableHistoryError';
+import {VariableHistoryCurrentValue} from './VariableHistoryCurrentValue';
+import {VariablesForm} from './VariablesForm';
 import {
-	BackButtonContainer,
+	BackButton,
 	Container,
 	Count,
 	Facts,
 	FilterChip,
 	FilterControls,
 	Header,
+	GapHeading,
+	HeaderNote,
+	HeadingRow,
+	InlineCode,
 	MessageContainer,
 	Title,
-	ValuePreview,
 } from './variableHistory.styled';
 
 const VariableHistory: React.FC<{variableKey: string}> = ({variableKey}) => {
@@ -34,6 +39,8 @@ const VariableHistory: React.FC<{variableKey: string}> = ({variableKey}) => {
 	const headingRef = useRef<HTMLHeadingElement>(null);
 	const history = useVariableHistory(variableKey);
 	const headingId = `variable-history-${variableKey}`;
+	const gapNoticeId = useId();
+	const gapHeading = history.hasGap ? t('operate.processInstance.variableHistory.gapHeading') : undefined;
 	const filterFocus = useVariableHistoryFilterFocus({
 		headingRef,
 		filterBySelection: history.filterBySelection,
@@ -47,36 +54,39 @@ const VariableHistory: React.FC<{variableKey: string}> = ({variableKey}) => {
 	return (
 		<Container aria-labelledby={headingId}>
 			<Header>
-				<BackButtonContainer>
-					<Button
-						kind="ghost"
-						size="sm"
-						hasIconOnly
-						renderIcon={ArrowLeft}
-						iconDescription={t('operate.processInstance.variableHistory.back')}
-						tooltipPosition="right"
-						onClick={history.back}
-					/>
-				</BackButtonContainer>
-				<Title id={headingId} ref={headingRef} tabIndex={-1}>
-					{t('operate.processInstance.variableHistory.heading', {name: history.name})}
-				</Title>
-				<Facts>
+				<HeadingRow>
+					<BackButton kind="ghost" size="sm" renderIcon={ArrowLeft} onClick={history.back}>
+						{t('operate.processInstance.variableHistory.back')}
+					</BackButton>
+					<Title id={headingId} ref={headingRef} tabIndex={-1}>
+						<Trans
+							i18nKey="operate.processInstance.variableHistory.heading"
+							components={{code: <InlineCode>{history.name}</InlineCode>}}
+						/>
+					</Title>
 					{history.scopeLabel !== undefined && (
-						<>
-							<dt>{t('operate.processInstance.variableHistory.scope')}</dt>
-							<dd>{history.scopeLabel}</dd>
-						</>
+						<Tag type="gray" size="sm">
+							{history.scopeLabel}
+						</Tag>
 					)}
-					{history.currentValue !== undefined && (
-						<>
-							<dt>{t('operate.processInstance.variableHistory.currentValue')}</dt>
-							<dd>
-								<ValuePreview>{history.currentValue}</ValuePreview>
-							</dd>
-						</>
-					)}
-				</Facts>
+					{history.countLabel !== null && <Count>{history.countLabel}</Count>}
+				</HeadingRow>
+				{history.currentVariable !== undefined && (
+					<VariablesForm scopeKey={history.currentVariable.scopeKey}>
+						<Facts>
+							<div>
+								<dt>{t('operate.processInstance.variableHistory.currentValue')}</dt>
+								<dd>
+									<VariableHistoryCurrentValue
+										variable={history.currentVariable}
+										canEdit={history.canEditCurrentVariable}
+										forbiddenInfo={history.forbiddenInfo}
+									/>
+								</dd>
+							</div>
+						</Facts>
+					</VariablesForm>
+				)}
 				<span
 					role="status"
 					aria-label={t('operate.processInstance.variableHistory.currentValue')}
@@ -87,7 +97,26 @@ const VariableHistory: React.FC<{variableKey: string}> = ({variableKey}) => {
 				{history.variableError !== null && (
 					<VariableHistoryError title={history.variableError} onRetry={history.retryVariable} />
 				)}
-				{history.countLabel !== null && <Count>{history.countLabel}</Count>}
+				{history.isVariableForbidden && (
+					<HeaderNote>
+						<span>{t('operate.processInstance.variableHistory.currentVariableForbidden')}</span>
+						<span>{history.forbiddenInfo}</span>
+					</HeaderNote>
+				)}
+				<HeaderNote
+					id={gapNoticeId}
+					role="status"
+					aria-label={gapHeading}
+					className={history.recordingNotice === null ? 'cds--visually-hidden' : undefined}
+				>
+					{history.hasGap && (
+						<GapHeading>
+							<InformationFilled aria-hidden />
+							{gapHeading}
+						</GapHeading>
+					)}
+					{history.recordingNotice !== null && <span>{history.recordingNotice}</span>}
+				</HeaderNote>
 				{(history.filterLabel !== null || history.selectionLabel !== null) && (
 					<FilterControls>
 						{history.filterLabel !== null && (
@@ -124,9 +153,9 @@ const VariableHistory: React.FC<{variableKey: string}> = ({variableKey}) => {
 			</Header>
 			{history.isForbidden ? (
 				<MessageContainer>
-					<ErrorMessage
+					<EmptyMessage
 						message={t('operate.processInstance.variableHistory.forbidden')}
-						additionalInfo={t('operate.processInstance.variableHistory.forbiddenInfo')}
+						additionalInfo={history.forbiddenInfo}
 					/>
 				</MessageContainer>
 			) : history.hasLoadError ? (
@@ -140,7 +169,7 @@ const VariableHistory: React.FC<{variableKey: string}> = ({variableKey}) => {
 					</Button>
 				</MessageContainer>
 			) : history.isLoading ? (
-				<DataTableSkeleton columnCount={6} rowCount={5} showHeader={false} showToolbar={false} />
+				<DataTableSkeleton columnCount={5} rowCount={5} showHeader={false} showToolbar={false} />
 			) : history.items.length === 0 ? (
 				<MessageContainer>
 					{history.filterLabel === null ? (
@@ -170,7 +199,9 @@ const VariableHistory: React.FC<{variableKey: string}> = ({variableKey}) => {
 					hasElementFilter={history.hasElementFilter}
 					sortLabel={history.sortLabel}
 					businessObjects={history.businessObjects}
-					gapReason={history.gapReason}
+					gapNoticeId={history.hasGap ? gapNoticeId : undefined}
+					previousValueLabel={history.previousValueLabel}
+					forbiddenInfo={history.forbiddenInfo}
 					resolveElementName={history.resolveElementName}
 					onSort={history.toggleSort}
 					onVerticalScrollEndReach={history.fetchNextPage}

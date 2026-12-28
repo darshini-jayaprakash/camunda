@@ -19,18 +19,28 @@ public class ConfigTest {
   @TempDir private Path path;
 
   @Test
-  void shouldSuccessfullyValidateConfig() {
-    final FilesystemBackupConfig backupConfig =
-        new FilesystemBackupConfig.Builder().withBasePath(path.toString()).build();
+  void shouldReportConfiguredTransferLimit() {
+    final var config =
+        new FilesystemBackupConfig.Builder()
+            .withBasePath(path.toString())
+            .withMaxConcurrentTransfers(5)
+            .build();
+    final var store = new FilesystemBackupStore(config, Mockito.mock(ExecutorService.class));
 
-    Assertions.assertThatCode(
-            () -> new FilesystemBackupStore(backupConfig, Mockito.mock(ExecutorService.class)))
-        .doesNotThrowAnyException();
+    Assertions.assertThat(store.maxConcurrentObjectStoreRequests()).isEqualTo(5);
+  }
+
+  @Test
+  void shouldRejectNonPositiveTransferLimit() {
+    final var config = new FilesystemBackupConfig(path.toString(), 0);
+    Assertions.assertThatThrownBy(() -> FilesystemBackupStore.validateConfig(config))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("maxConcurrentTransfers");
   }
 
   @Test
   void shouldFailDueToMissingBaseDir() {
-    final FilesystemBackupConfig backupConfig = new FilesystemBackupConfig.Builder().build();
+    final var backupConfig = new FilesystemBackupConfig.Builder().build();
 
     Assertions.assertThatCode(
             () -> new FilesystemBackupStore(backupConfig, Mockito.mock(ExecutorService.class)))
@@ -39,8 +49,7 @@ public class ConfigTest {
 
   @Test
   void shouldFailDueToEmptyBaseDir() {
-    final FilesystemBackupConfig backupConfig =
-        new FilesystemBackupConfig.Builder().withBasePath("").build();
+    final var backupConfig = new FilesystemBackupConfig.Builder().withBasePath("").build();
 
     Assertions.assertThatCode(
             () -> new FilesystemBackupStore(backupConfig, Mockito.mock(ExecutorService.class)))

@@ -50,7 +50,8 @@ export {createUsersAndStoreResponseFields} from './user-requestHelpers';
 export {
   createComponentAuthorization,
   createUserWithProcessDefinitionGrant,
-  grantUserResourceAuthorization,
+  createUserWithResourceGrant,
+  type UserWithToken,
   grantUserTaskAuthorization,
   cleanupAuthorizations,
   expectAuthorizationCanBeFound,
@@ -64,6 +65,12 @@ export {
   expectVariableValue,
   expectVariableValues,
 } from './variable-requestHelpers';
+export {
+  createProcessInstanceWithVariables,
+  setVariablesViaApi,
+  expectVariableHistoryCount,
+  expectVariableListed,
+} from './variable-history-requestHelpers';
 export {assertRoleInResponse} from './role-requestHelpers';
 export {assertClientsInResponse} from './clients-requestHelpers';
 export {
@@ -107,9 +114,19 @@ export {
 export {
   deployMammalDecisionAndStoreResponse,
   deployTwoSimpleDecisionsAndStoreResponse,
+  deployUniqueDecisionRequirements,
+  getDecisionRequirements,
+  getDecisionRequirementsXml,
+  searchDecisionRequirementsById,
 } from './decision-requirement-requestHelper';
 export {
   createMammalProcessInstanceAndDeployMammalDecision,
+  deleteDecisionInstance,
+  deleteDecisionInstancesBatch,
+  deployAndEvaluateUniqueDecision,
+  getDecisionEvaluationKey,
+  getDecisionInstance,
+  searchDecisionInstancesByDecisionDefinitionId,
   searchDecisionInstancesByProcessInstanceKey,
   type DecisionInstance,
 } from './decision-instance-requestHelpers';

@@ -116,7 +116,7 @@ jobs:
       # the known GitHub issue described in https://github.com/camunda/camunda/issues/28522
       - name: Generate GitHub token
         id: github-token
-        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@21e0a6167d8da9a1da3d5e186e345c89b638ea3d # generate-github-app-token-from-vault-secrets-2.0.0
+        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@00818ae9b5eac1a6937144ae568add6f59dd1c28 # generate-github-app-token-from-vault-secrets-2.0.1
         with:
           github-app-id-vault-key: MONOREPO_RELEASE_APP_ID
           github-app-id-vault-path: secret/data/products/camunda/ci/camunda
@@ -583,7 +583,7 @@ jobs:
           password: ${{ steps.secrets.outputs.minimus-token }}
       - id: "auth"
         name: "Authenticate to Google Cloud"
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           token_format: "access_token"
           workload_identity_provider: "projects/271764561088/locations/global/workloadIdentityPools/github/providers/camunda"

@@ -164,7 +164,6 @@ jobs:
           jwtGithubAudience: ${{ secrets.VAULT_JWT_AUDIENCE }}
           exportEnv: false
           secrets: |
-            secret/data/github.com/organizations/camunda NEXUS_USR;
             secret/data/products/camunda/ci/github-actions SLACK_CORE_DOMAIN_BOT_TOKEN;
 
       - name: Validate inputs.version shape (when provided)
@@ -598,8 +597,6 @@ jobs:
       vault-secret-mapping: |
         secret/data/products/zeebe/ci/zeebe REGISTRY_HUB_DOCKER_COM_USR | TEST_DOCKER_USERNAME;
         secret/data/products/zeebe/ci/zeebe REGISTRY_HUB_DOCKER_COM_PSW | TEST_DOCKER_PASSWORD;
-        secret/data/github.com/organizations/camunda NEXUS_USR | TEST_DOCKER_USERNAME_CAMUNDA_CLOUD;
-        secret/data/github.com/organizations/camunda NEXUS_PSW | TEST_DOCKER_PASSWORD_CAMUNDA_CLOUD;
 
   helm-deploy-status:
     name: Observe Helm chart Integration Tests status
@@ -643,7 +640,7 @@ jobs:
       - name: Generate GitHub App Token
         id: app-token
         if: failure()
-        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@21e0a6167d8da9a1da3d5e186e345c89b638ea3d # generate-github-app-token-from-vault-secrets-2.0.0
+        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@00818ae9b5eac1a6937144ae568add6f59dd1c28 # generate-github-app-token-from-vault-secrets-2.0.1
         with:
           github-app-id-vault-key: GITHUB_APP_ID
           github-app-id-vault-path: secret/data/products/qa/ci/github.com/apps/camunda/quality-assurance-ci
@@ -785,7 +782,7 @@ jobs:
 
       - name: Generate GitHub App Token (for dispatch)
         id: github-token
-        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@21e0a6167d8da9a1da3d5e186e345c89b638ea3d # generate-github-app-token-from-vault-secrets-2.0.0
+        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@00818ae9b5eac1a6937144ae568add6f59dd1c28 # generate-github-app-token-from-vault-secrets-2.0.1
         with:
           github-app-id-vault-key: GITHUB_APP_ID
           github-app-id-vault-path: secret/data/products/qa/ci/github.com/apps/camunda/quality-assurance-ci
@@ -914,7 +911,7 @@ jobs:
       - name: Generate GitHub App Token (for the rest of the wait)
         id: github-token-refresh
         if: steps.wait-downstream.outputs.wait_incomplete == 'true'
-        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@21e0a6167d8da9a1da3d5e186e345c89b638ea3d # generate-github-app-token-from-vault-secrets-2.0.0
+        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@00818ae9b5eac1a6937144ae568add6f59dd1c28 # generate-github-app-token-from-vault-secrets-2.0.1
         with:
           github-app-id-vault-key: GITHUB_APP_ID
           github-app-id-vault-path: secret/data/products/qa/ci/github.com/apps/camunda/quality-assurance-ci

@@ -28,7 +28,7 @@ jobs:
 
       - name: Generate a GitHub token
         id: github-token
-        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@21e0a6167d8da9a1da3d5e186e345c89b638ea3d # generate-github-app-token-from-vault-secrets-2.0.0
+        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@00818ae9b5eac1a6937144ae568add6f59dd1c28 # generate-github-app-token-from-vault-secrets-2.0.1
         with:
           github-app-id-vault-key: GITHUB_OPTIMIZE_APP_ID
           github-app-id-vault-path: secret/data/products/optimize/ci/camunda-optimize
@@ -41,7 +41,7 @@ jobs:
           vault-url: ${{ secrets.VAULT_ADDR }}
 
       - name: Slash Command Dispatch
-        uses: peter-evans/slash-command-dispatch@9bdcd7914ec1b75590b790b844aa3b8eee7c683a # v5.0.2
+        uses: peter-evans/slash-command-dispatch@bd8f7821bf5a9bd2298333307f9068097c44dcb0 # v5.0.3
         with:
           token: ${{ steps.github-token.outputs.token }}
           reaction-token: ${{ steps.github-token.outputs.token }}

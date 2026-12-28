@@ -7,6 +7,8 @@
  */
 package io.camunda.optimize.service.security.access;
 
+import static io.camunda.optimize.service.db.DatabaseConstants.MAX_RESPONSE_SIZE_LIMIT;
+
 import io.camunda.optimize.dto.optimize.rest.pagination.PaginationRequestDto;
 import io.camunda.optimize.rest.exceptions.BadRequestException;
 import io.camunda.optimize.rest.exceptions.NotFoundException;
@@ -21,7 +23,9 @@ import io.camunda.security.spring.CamundaSecurityLibraryProperties;
 import io.camunda.security.validation.AuthorizationValidator;
 import io.camunda.security.validation.GroupValidator;
 import io.camunda.security.validation.IdentifierValidator;
+import io.camunda.security.validation.MappingRuleValidator;
 import io.camunda.security.validation.RoleValidator;
+import io.camunda.security.validation.TenantValidator;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -44,7 +48,9 @@ public class AccessStoreValidation {
 
   private final RoleValidator roleValidator;
   private final GroupValidator groupValidator;
+  private final TenantValidator tenantValidator;
   private final AuthorizationValidator authorizationValidator;
+  private final MappingRuleValidator mappingRuleValidator;
   private final CamundaSecurityLibraryProperties securityProperties;
   private final RoleRepository roleRepository;
   private final GroupRepository groupRepository;
@@ -59,13 +65,15 @@ public class AccessStoreValidation {
     this.roleRepository = roleRepository;
     this.groupRepository = groupRepository;
     this.mappingRuleRepository = mappingRuleRepository;
-    final IdentifierValidator identifierValidator =
+    final var identifierValidator =
         new IdentifierValidator(
             securityProperties.getCompiledIdValidationPattern(),
             securityProperties.getCompiledGroupIdValidationPattern());
     roleValidator = new RoleValidator(identifierValidator);
     groupValidator = new GroupValidator(identifierValidator);
+    tenantValidator = new TenantValidator(identifierValidator);
     authorizationValidator = new AuthorizationValidator(identifierValidator);
+    mappingRuleValidator = new MappingRuleValidator(identifierValidator);
   }
 
   public List<String> validateRole(final String roleId, final String name) {
@@ -74,6 +82,18 @@ public class AccessStoreValidation {
 
   public List<String> validateGroup(final String groupId, final String name) {
     return groupValidator.validate(groupId, name);
+  }
+
+  public List<String> validateMappingRule(
+      final String mappingRuleId,
+      final String claimName,
+      final String claimValue,
+      final String name) {
+    return mappingRuleValidator.validateCreateRequest(mappingRuleId, claimName, claimValue, name);
+  }
+
+  public List<String> validateTenant(final String tenantId, final String name) {
+    return tenantValidator.validateCreate(tenantId, name);
   }
 
   public List<String> validateMembers(
@@ -113,13 +133,14 @@ public class AccessStoreValidation {
 
   /**
    * Rejects a member that is not in the store as not found, as the Orchestration Cluster does when
-   * an entity is added to a role or group. Users and clients live in the identity provider, so they
-   * are not checked.
+   * an entity is added to a role, group or tenant. Users and clients live in the identity provider,
+   * so they are not checked.
    */
   public void requireMemberExists(final EntityType memberType, final String memberId) {
     final boolean exists =
         switch (memberType) {
           case GROUP -> groupExists(memberId);
+          case ROLE -> roleRepository.get(memberId).isPresent();
           case MAPPING_RULE -> mappingRuleRepository.get(memberId).isPresent();
           default -> true;
         };
@@ -134,9 +155,18 @@ public class AccessStoreValidation {
         || groupRepository.get(groupId).isPresent();
   }
 
-  /** The requested offset, or {@link #DEFAULT_PAGE_OFFSET} when the caller sent none. */
+  /**
+   * The requested offset, or {@link #DEFAULT_PAGE_OFFSET} when the caller sent none. Rejects a page
+   * that ends past {@link io.camunda.optimize.service.db.DatabaseConstants#MAX_RESPONSE_SIZE_LIMIT}
+   * results, which the database refuses to read.
+   */
   public static int offsetOf(final PaginationRequestDto pagination) {
-    return Optional.ofNullable(pagination.getOffset()).orElse(DEFAULT_PAGE_OFFSET);
+    final int offset = Optional.ofNullable(pagination.getOffset()).orElse(DEFAULT_PAGE_OFFSET);
+    if ((long) offset + limitOf(pagination) > MAX_RESPONSE_SIZE_LIMIT) {
+      throw new BadRequestException(
+          "offset + limit must not exceed " + MAX_RESPONSE_SIZE_LIMIT + " results");
+    }
+    return offset;
   }
 
   /** The requested limit, or {@link #DEFAULT_PAGE_LIMIT} when the caller sent none. */

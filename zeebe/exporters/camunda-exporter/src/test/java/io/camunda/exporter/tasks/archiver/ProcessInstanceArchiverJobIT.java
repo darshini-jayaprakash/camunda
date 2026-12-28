@@ -21,21 +21,24 @@ import co.elastic.clients.elasticsearch.core.BulkRequest;
 import co.elastic.clients.elasticsearch.core.BulkResponse;
 import co.elastic.clients.elasticsearch.core.ReindexRequest;
 import co.elastic.clients.elasticsearch.core.ReindexResponse;
+import com.fasterxml.jackson.core.type.TypeReference;
 import io.camunda.exporter.ExporterResourceProvider;
 import io.camunda.exporter.config.ConnectionTypes;
 import io.camunda.exporter.config.ExporterConfiguration;
 import io.camunda.exporter.tasks.util.FilterByKeysQuery;
 import io.camunda.search.test.utils.SearchClientAdapter;
+import io.camunda.search.test.utils.TestObjectMapper;
+import io.camunda.webapps.schema.descriptors.IndexTemplateDescriptor;
 import io.camunda.webapps.schema.descriptors.ProcessInstanceDependant;
 import io.camunda.webapps.schema.descriptors.template.CaseTemplate;
 import io.camunda.webapps.schema.descriptors.template.ListViewTemplate;
 import io.camunda.webapps.schema.entities.ExporterEntity;
 import io.camunda.webapps.schema.entities.cases.CaseEntity;
-import io.camunda.webapps.schema.entities.cases.CaseStageEntity;
 import io.camunda.webapps.schema.entities.listview.ProcessInstanceForListViewEntity;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
@@ -195,7 +198,7 @@ public class ProcessInstanceArchiverJobIT extends ArchiverJobIT<ProcessInstanceA
           final ProcessInstanceForListViewEntity processInstance =
               processInstanceForListViewEntity("2020-01-01T00:00:00+00:00");
 
-          final List<ExporterEntity<?>> childEntities =
+          final var childEntities =
               List.of(
                   flowNodeInstanceForListViewEntity(processInstance),
                   flowNodeInstanceForListViewEntity(processInstance),
@@ -223,6 +226,46 @@ public class ProcessInstanceArchiverJobIT extends ArchiverJobIT<ProcessInstanceA
   }
 
   @TestTemplate
+  void shouldArchiveListViewEntitiesOfProcessInstanceWithoutJoinRelation(
+      final ExporterConfiguration config, final SearchClientAdapter client) throws Exception {
+    withTask(
+        config,
+        (job, resourceProvider) -> {
+          // given - list view documents of the process instance that the activity and variable
+          // moves do not match, because they have no join relation
+          final var listViewTemplate =
+              resourceProvider.getIndexTemplateDescriptor(ListViewTemplate.class);
+
+          final ProcessInstanceForListViewEntity processInstance =
+              processInstanceForListViewEntity("2020-01-01T00:00:00+00:00");
+
+          final var flowNodeInstance = flowNodeInstanceForListViewEntity(processInstance);
+          final var variable = variableForListViewEntity(processInstance);
+
+          store(listViewTemplate, client, processInstance);
+          storeWithoutJoinRelation(listViewTemplate, client, processInstance, flowNodeInstance);
+          storeWithoutJoinRelation(listViewTemplate, client, processInstance, variable);
+
+          // read back without the field, the entities keep their default relation, which has no
+          // parent
+          flowNodeInstance.getJoinRelation().setParent(null);
+          variable.getJoinRelation().setParent(null);
+
+          client.refresh(testPrefix);
+
+          // when
+          final var archived = job.execute();
+
+          // then
+          assertThat(archived).succeedsWithin(EXECUTE_TIMEOUT).isEqualTo(1);
+
+          verifyMoved(listViewTemplate, client, processInstance, "2020-01-01");
+          verifyMoved(listViewTemplate, client, processInstance, flowNodeInstance, "2020-01-01");
+          verifyMoved(listViewTemplate, client, processInstance, variable, "2020-01-01");
+        });
+  }
+
+  @TestTemplate
   void shouldArchiveCaseAndItsStageChildren(
       final ExporterConfiguration config, final SearchClientAdapter client) throws Exception {
     withTask(
@@ -236,8 +279,7 @@ public class ProcessInstanceArchiverJobIT extends ArchiverJobIT<ProcessInstanceA
           final ProcessInstanceForListViewEntity processInstance =
               processInstanceForListViewEntity("2020-01-01T00:00:00+00:00");
           final CaseEntity caseEntity = caseEntity(processInstance);
-          final List<CaseStageEntity> stages =
-              List.of(caseStageEntity(caseEntity), caseStageEntity(caseEntity));
+          final var stages = List.of(caseStageEntity(caseEntity), caseStageEntity(caseEntity));
 
           store(listViewTemplate, client, processInstance);
           store(caseTemplate, client, caseEntity);
@@ -317,7 +359,7 @@ public class ProcessInstanceArchiverJobIT extends ArchiverJobIT<ProcessInstanceA
           final ProcessInstanceForListViewEntity finishedInstance =
               processInstanceForListViewEntity("2020-01-01T00:00:00+00:00");
 
-          final List<ExporterEntity<?>> finishedChildEntities =
+          final var finishedChildEntities =
               List.of(
                   flowNodeInstanceForListViewEntity(finishedInstance),
                   flowNodeInstanceForListViewEntity(finishedInstance),
@@ -331,7 +373,7 @@ public class ProcessInstanceArchiverJobIT extends ArchiverJobIT<ProcessInstanceA
           final ProcessInstanceForListViewEntity unfinishedInstance =
               processInstanceForListViewEntity(null);
 
-          final List<ExporterEntity<?>> unfinishedChildEntities =
+          final var unfinishedChildEntities =
               List.of(
                   flowNodeInstanceForListViewEntity(unfinishedInstance),
                   flowNodeInstanceForListViewEntity(unfinishedInstance),
@@ -483,7 +525,7 @@ public class ProcessInstanceArchiverJobIT extends ArchiverJobIT<ProcessInstanceA
           final var dependents = new ArrayList<DependentEntities>();
           dependents.addAll(getProcessInstanceDependentEntities(resourceProvider, root));
           dependents.addAll(getProcessInstanceDependentEntities(resourceProvider, child));
-          final List<ExporterEntity<?>> childListViewEntities =
+          final var childListViewEntities =
               List.of(flowNodeInstanceForListViewEntity(child), variableForListViewEntity(child));
 
           store(listViewTemplate, client, root);
@@ -796,6 +838,23 @@ public class ProcessInstanceArchiverJobIT extends ArchiverJobIT<ProcessInstanceA
             executor,
             exporterMetrics,
             LOGGER));
+  }
+
+  /**
+   * Stores the child routed to its parent like {@link #store}, but without the join relation field.
+   * Setting it to null is not enough: the join field mapping rejects an explicit null.
+   */
+  private void storeWithoutJoinRelation(
+      final IndexTemplateDescriptor templateDescriptor,
+      final SearchClientAdapter client,
+      final ExporterEntity<?> parent,
+      final ExporterEntity<?> child)
+      throws IOException {
+    final Map<String, Object> document =
+        TestObjectMapper.objectMapper().convertValue(child, new TypeReference<>() {});
+    document.remove(ListViewTemplate.JOIN_RELATION);
+    client.index(
+        child.getId(), parent.getId(), templateDescriptor.getFullQualifiedName(), document);
   }
 
   private static <T> CompletableFuture<T> simulatedFailure() {

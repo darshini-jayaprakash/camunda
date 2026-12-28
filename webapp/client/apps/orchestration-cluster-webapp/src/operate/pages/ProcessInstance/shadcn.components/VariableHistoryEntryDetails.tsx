@@ -14,7 +14,9 @@ import type {QuerySortOrder, VariableHistoryItem} from '@camunda/camunda-api-zod
 import {DataLoadErrorAlert} from '#/operate/shared/DataLoadErrorAlert/shadcn.components/DataLoadErrorAlert';
 import {formatTimestamp} from '#/operate/shared/utils/formatTimestamp';
 import {getVariableHistoryActor} from '../getVariableHistoryActor';
+import {getVariableOperationLabel} from '../getVariableOperationLabel';
 import {useVariableHistoryEntry} from '../useVariableHistoryEntry';
+import {useScrollIntoViewWhenReady} from '../useScrollIntoViewWhenReady';
 import {VariableHistoryValueDiff} from './VariableHistoryValueDiff';
 import {VariableHistoryFullDiffModal} from './VariableHistoryFullDiffModal';
 
@@ -25,6 +27,8 @@ type Props = {
 	nextPageCursor: string | null;
 	isPlaceholderData: boolean;
 	hasElementFilter: boolean;
+	previousValueLabel: string;
+	forbiddenInfo: string;
 	resolveElementName: (elementId: string) => string;
 };
 
@@ -42,6 +46,8 @@ const VariableHistoryEntryDetails: React.FC<Props> = ({
 	nextPageCursor,
 	isPlaceholderData,
 	hasElementFilter,
+	previousValueLabel,
+	forbiddenInfo,
 	resolveElementName,
 }) => {
 	const {t} = useTranslation();
@@ -54,19 +60,14 @@ const VariableHistoryEntryDetails: React.FC<Props> = ({
 		isPlaceholderData,
 		isElementFiltered: hasElementFilter,
 	});
+	const detailsRef = useScrollIntoViewWhenReady<HTMLDivElement>(entry.status === 'ready');
 
 	if (entry.status === 'loading') {
 		return <Spinner label={t('operate.processInstance.variableHistory.loadingChange')} />;
 	}
 
 	if (entry.status === 'forbidden') {
-		return (
-			<Alert
-				variant="destructive"
-				title={t('operate.processInstance.variableHistory.entryForbidden')}
-				description={t('operate.processInstance.variableHistory.forbiddenInfo')}
-			/>
-		);
+		return <Alert title={t('operate.processInstance.variableHistory.entryForbidden')} description={forbiddenInfo} />;
 	}
 
 	if (entry.status === 'error') {
@@ -79,23 +80,34 @@ const VariableHistoryEntryDetails: React.FC<Props> = ({
 		);
 	}
 
+	const valueDiff = (
+		<VariableHistoryValueDiff
+			previousValue={entry.previousValue}
+			newValue={entry.newValue}
+			previousValueLabel={previousValueLabel}
+			isFullSize={isFullDiffOpen}
+		/>
+	);
+
 	return (
-		<div className="sticky left-4 flex max-w-[calc(100cqw-2rem)] flex-col gap-4 whitespace-normal">
-			{!isFullDiffOpen && <VariableHistoryValueDiff previousValue={entry.previousValue} newValue={entry.newValue} />}
+		<div ref={detailsRef} className="sticky left-4 flex max-w-[calc(100cqw-2rem)] flex-col gap-4 whitespace-normal">
+			{!isFullDiffOpen && valueDiff}
 			<div>
 				<Button variant="ghost" size="sm" onClick={() => setIsFullDiffOpen(true)}>
 					<Maximize2 aria-hidden />
-					{t('operate.processInstance.variableHistory.openFullDiff')}
+					{t(
+						entry.previousValue.kind === 'initial'
+							? 'operate.processInstance.variableHistory.openFullValue'
+							: 'operate.processInstance.variableHistory.openFullDiff',
+					)}
 				</Button>
 			</div>
 			<dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
-				<MetaField label={t('operate.processInstance.variableHistory.meta.changeType')}>
-					{t(`operate.processInstance.variableHistory.operationTypes.${item.operationType}`, {
-						defaultValue: item.operationType,
-					})}
-				</MetaField>
 				<MetaField label={t('operate.processInstance.variableHistory.meta.elementInstanceKey')}>
 					{item.elementInstanceKey ?? '—'}
+				</MetaField>
+				<MetaField label={t('operate.processInstance.variableHistory.meta.operation')}>
+					{getVariableOperationLabel(t, item.variableOperationType)}
 				</MetaField>
 			</dl>
 			{isFullDiffOpen && (
@@ -105,10 +117,10 @@ const VariableHistoryEntryDetails: React.FC<Props> = ({
 						actor: getVariableHistoryActor(item, {t, getElementName: resolveElementName}).name,
 						time: formatTimestamp(item.timestamp),
 					})}
-					previousValue={entry.previousValue}
-					newValue={entry.newValue}
 					onClose={() => setIsFullDiffOpen(false)}
-				/>
+				>
+					{valueDiff}
+				</VariableHistoryFullDiffModal>
 			)}
 		</div>
 	);

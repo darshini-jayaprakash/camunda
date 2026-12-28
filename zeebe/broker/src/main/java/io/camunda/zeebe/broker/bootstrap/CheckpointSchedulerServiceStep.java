@@ -38,13 +38,14 @@ public class CheckpointSchedulerServiceStep extends AbstractBrokerStartupStep {
 
     concurrencyControl.run(
         () -> {
-          final CheckpointSchedulingService schedulingService =
+          final var schedulingService =
               new CheckpointSchedulingService(
                   brokerStartupContext.getClusterServices().getMembershipService(),
                   scheduler,
                   backupCfgByPhysicalTenant,
                   brokerStartupContext.getBrokerClient(),
-                  meterRegistry);
+                  meterRegistry,
+                  brokerStartupContext.getOpenTelemetry());
 
           concurrencyControl.runOnCompletion(
               scheduler.submitActor(schedulingService),

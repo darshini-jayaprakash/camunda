@@ -119,14 +119,38 @@ var defaultScenarios = []scenario{
 	{Name: "opensearch-stable", Storage: "opensearch", Optimize: true, Stable: true},
 	{Name: "rdbms-stable", Storage: "postgresql", Optimize: false, Stable: true},
 	{Name: "stress", Storage: "elasticsearch", Optimize: true, Stable: false, Workload: "stress"},
-	// The stress rate depends on the storage (650 PI/s for none, 300 otherwise), see common.mk.
+	// The stress rate depends on the storage and protocol, see capacity.json.
 	{Name: "stress-none", Storage: "none", Optimize: false, Stable: false, Workload: "stress"},
+	{Name: "stress-rdbms", Storage: "postgresql", Optimize: false, Stable: false, Workload: "stress", OnlyVersions: []string{"main"}},
+	// The rate per storage and protocol is selected in common.mk from capacity.json. These keep only the
+	// starter, which shows the rate and the protocol, for the combinations the scenarios above do not
+	// cover: gRPC where it differs from REST, and a storage without a measurement.
+	{Name: "stress-rdbms-grpc", Storage: "postgresql", Optimize: false, Stable: false, Workload: "stress",
+		MakeVars: []string{"prefer_rest=false"}, PathFilter: []string{"charts/load-tester/templates/starter.yaml"}, OnlyVersions: []string{"main"}},
+	{Name: "stress-opensearch", Storage: "opensearch", Optimize: false, Stable: false, Workload: "stress",
+		PathFilter: []string{"charts/load-tester/templates/starter.yaml"}, OnlyVersions: []string{"main"}},
+	{Name: "stress-opensearch-grpc", Storage: "opensearch", Optimize: false, Stable: false, Workload: "stress",
+		MakeVars: []string{"prefer_rest=false"}, PathFilter: []string{"charts/load-tester/templates/starter.yaml"}, OnlyVersions: []string{"main"}},
+	{Name: "stress-mysql", Storage: "mysql", Optimize: false, Stable: false, Workload: "stress",
+		PathFilter: []string{"charts/load-tester/templates/starter.yaml"}, OnlyVersions: []string{"main"}},
+	{Name: "stress-mysql-grpc", Storage: "mysql", Optimize: false, Stable: false, Workload: "stress",
+		MakeVars: []string{"prefer_rest=false"}, PathFilter: []string{"charts/load-tester/templates/starter.yaml"}, OnlyVersions: []string{"main"}},
 	// The stress workload scenarios above render only the load-test-setup chart. This one renders
 	// the platform chart with scenario=stress and keeps only the broker ConfigMap, so the stress
 	// overrides that land in the broker configuration (consistency checks off, 1m archiver
 	// wait) are snapshot-tested. 8.8 and 8.7 keep their broker ConfigMap in another file.
 	{Name: "stress-platform-config", Storage: "elasticsearch", Optimize: true, Stable: false,
 		PlatformOnly: true, PlatformScenario: "stress",
+		PathFilter: []string{
+			"templates/orchestration/configmap.yaml",
+			"templates/orchestration/configmap-unified.yaml",
+			"templates/zeebe/configmap.yaml",
+		}},
+	// Without secondary storage the stress config must not mention the Camunda Exporter: a raw
+	// zeebe.broker.exporters.camundaexporter property creates an exporter without a className and the
+	// brokers fail to start.
+	{Name: "stress-platform-config-none", Storage: "none", Optimize: false, Stable: false,
+		PlatformOnly: true, PlatformScenario: "stress", OnlyVersions: []string{"stable-88"},
 		PathFilter: []string{
 			"templates/orchestration/configmap.yaml",
 			"templates/orchestration/configmap-unified.yaml",
@@ -283,7 +307,7 @@ func TestGoldenFiles(t *testing.T) {
 			}
 
 			if s.Workload != "" {
-				renderAndAssert(t, s.Version, s.Name, "load-test-setup", ns, "template-load-test-setup", s.Workload, s.PathFilter)
+				renderAndAssert(t, s.Version, s.Name, "load-test-setup", ns, "template-load-test-setup", s.Workload, s.PathFilter, s.MakeVars...)
 				return
 			}
 
@@ -341,7 +365,7 @@ func TestSaasGoldenFiles(t *testing.T) {
 }
 
 // TestInstallLoadTestSetupKeepsMakefileFlagsWhenAdditionalConfigurationIsProvided
-// simulates the real CI invocation (camunda-load-test.yml), which always sets
+// simulates the real CI invocation (load-test-install-camunda-platform.sh), which always sets
 // additional_load_test_setup_configuration on the make command line. In GNU
 // Make, a command-line-origin variable silently suppresses any later `+=` to
 // it inside the Makefile, so a makefile-computed default routed through that
@@ -508,9 +532,8 @@ func writeStub(t *testing.T, dir, name, body string) {
 	require.NoError(t, os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755))
 }
 
-// TestShouldIgnoreCommandLineEnableOptimizeWhenStorageIsNone simulates stable-branch
-// workflows (stable/8.7, stable/8.8, stable/8.9), which pass
-// `secondary_storage=none enable_optimize=true` on the make command line when the
+// TestShouldIgnoreCommandLineEnableOptimizeWhenStorageIsNone simulates a caller that
+// passes `secondary_storage=none enable_optimize=true` on the make command line when the
 // user leaves enable-optimize at its default. Command-line origin overrides the
 // `enable_optimize ?= false` baked by newLoadTest.sh, so common.mk itself must
 // skip the un-scaffolded camunda-platform-values-optimize*.yaml files for none.

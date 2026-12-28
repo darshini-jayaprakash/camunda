@@ -16,6 +16,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
 import io.atomix.cluster.AtomixCluster;
+import io.atomix.utils.concurrent.AtomixThread;
 import io.camunda.cluster.PhysicalTenantIds;
 import io.camunda.secretstore.SecretStoreRegistry;
 import io.camunda.security.api.context.OidcClaimsProvider;
@@ -23,19 +24,25 @@ import io.camunda.security.configuration.EngineSecurityConfigurations;
 import io.camunda.zeebe.broker.Broker;
 import io.camunda.zeebe.broker.SpringBrokerBridge;
 import io.camunda.zeebe.broker.client.api.BrokerClient;
+import io.camunda.zeebe.broker.exporter.repo.ExporterDescriptor;
 import io.camunda.zeebe.broker.exporter.repo.ExporterRepository;
+import io.camunda.zeebe.broker.exporter.util.ControlledTestExporter;
+import io.camunda.zeebe.broker.exporter.util.TestExporterFactory;
 import io.camunda.zeebe.broker.partitioning.PhysicalTenantActorSchedulers.TenantScheduler;
 import io.camunda.zeebe.broker.system.CpuAllocationConfiguration;
 import io.camunda.zeebe.broker.system.PhysicalTenantContext;
 import io.camunda.zeebe.broker.system.SystemContext;
 import io.camunda.zeebe.broker.system.SystemContextTestFactory;
 import io.camunda.zeebe.broker.system.configuration.BrokerCfg;
+import io.camunda.zeebe.broker.system.configuration.ExporterCfg;
+import io.camunda.zeebe.broker.system.configuration.RaftCfg.FlushConfig;
 import io.camunda.zeebe.broker.test.TestActorSchedulerFactory;
 import io.camunda.zeebe.broker.test.TestBrokerClientFactory;
 import io.camunda.zeebe.broker.test.TestClusterFactory;
 import io.camunda.zeebe.broker.test.TestEngineFactory;
 import io.camunda.zeebe.dynamic.nodeid.NodeIdProvider;
 import io.camunda.zeebe.engine.api.FanoutFactories;
+import io.camunda.zeebe.exporter.api.context.Context;
 import io.camunda.zeebe.scheduler.Actor;
 import io.camunda.zeebe.scheduler.ActorScheduler;
 import io.camunda.zeebe.scheduler.ActorScheduler.DefaultActorThreadFactory;
@@ -96,16 +103,33 @@ final class PhysicalTenantPartitionManagerIT {
   }
 
   @Test
-  void shouldExhaustTheBudgetOfTheTenantThatBurnsCpu(@TempDir final Path tmp) throws Exception {
+  void shouldEnforceUnscaledBudgetsAndReportOvercommitAcrossRestart(@TempDir final Path tmp)
+      throws Exception {
+    startAndVerifyOvercommittedBroker(tmp);
+    startAndVerifyOvercommittedBroker(tmp);
+  }
+
+  private void startAndVerifyOvercommittedBroker(final Path tmp) throws Exception {
+    // Leave one usable CPU regardless of the host running the test.
+    final double reserved = 1.0 - 1.0 / Runtime.getRuntime().availableProcessors();
     final var cfg = new BrokerCfg();
     assignSocketAddresses(cfg);
     cfg.getCluster().setClusterSize(1);
     cfg.getCluster().setPartitionsCount(1);
     cfg.getCluster().setReplicationFactor(1);
+    // delayed flushing creates the second Raft thread context, so both Raft threads are checked
+    cfg.getCluster().getRaft().setFlush(new FlushConfig(true, Duration.ofMillis(10)));
+    cfg.setExporters(Map.of(TestExporterFactory.EXPORTER_ID, new ExporterCfg()));
     cfg.init(tmp.toAbsolutePath().toString());
 
     final var groupParent = new ThreadGroup("tenants");
-    final var tenants = Set.of(DEFAULT_PHYSICAL_TENANT_ID, "tenant2");
+    final var exporterContexts =
+        Map.of(
+            DEFAULT_PHYSICAL_TENANT_ID,
+            new CompletableFuture<Context>(),
+            "tenant2",
+            new CompletableFuture<Context>());
+    final var tenants = exporterContexts.keySet();
     final var meterRegistry = new SimpleMeterRegistry();
     final var cluster = TestClusterFactory.createAtomixCluster(cfg, meterRegistry);
     try (final var scheduler = TestActorSchedulerFactory.ofBrokerConfig(cfg);
@@ -122,7 +146,7 @@ final class PhysicalTenantPartitionManagerIT {
                               .setCpuBoundActorThreadCount(1)
                               .setIoBoundActorThreadCount(1)
                               .build();
-                      return new TenantScheduler(pool, group);
+                      return new TenantScheduler(pool, group, 2);
                     }))) {
       final var tenantContext =
           new PhysicalTenantContext(
@@ -130,7 +154,7 @@ final class PhysicalTenantPartitionManagerIT {
               null,
               FeatureFlags.createDefaultForTests(),
               cfg,
-              new ExporterRepository(),
+              exporterRepository(exporterContexts.get("tenant2")),
               new SecretStoreRegistry(Map.of()),
               TestEngineFactory.create(),
               0.01,
@@ -152,7 +176,7 @@ final class PhysicalTenantPartitionManagerIT {
                       null,
                       FeatureFlags.createDefaultForTests(),
                       cfg,
-                      new ExporterRepository(),
+                      exporterRepository(exporterContexts.get(DEFAULT_PHYSICAL_TENANT_ID)),
                       new SecretStoreRegistry(Map.of()),
                       TestEngineFactory.create(),
                       2.0,
@@ -167,7 +191,7 @@ final class PhysicalTenantPartitionManagerIT {
               Map.of(),
               NodeIdProvider.staticProvider(cfg.getCluster().getNodeId()),
               () -> tenants,
-              CpuAllocationConfiguration.enabled(Duration.ofMillis(100)));
+              CpuAllocationConfiguration.enabled(Duration.ofMillis(100), reserved));
 
       try (final var broker = new Broker(context, new SpringBrokerBridge(), List.of())) {
         broker.start().get(30, TimeUnit.SECONDS);
@@ -181,6 +205,24 @@ final class PhysicalTenantPartitionManagerIT {
                     assertThat(accounting.usage(tenant)).isPresent();
                   }
                 });
+
+        // Submit from the test thread so an ungated worker cannot inherit the tenant's group.
+        for (final var tenant : tenants) {
+          final var exporter = exporterContexts.get(tenant).get(30, TimeUnit.SECONDS);
+          final var executor = exporter.createScheduledExecutor(1, null, null);
+          try {
+            final var workerGroup = executor.submit(() -> Thread.currentThread().getThreadGroup());
+            assertThat(workerGroup.get(10, TimeUnit.SECONDS))
+                .as("exporter worker group for %s", tenant)
+                .isSameAs(pools.threadGroupOf(tenant).orElseThrow());
+          } finally {
+            executor.shutdownNow();
+          }
+        }
+        assertThat(meterRegistry.get(BrokerCpuMetricsDoc.ALLOCATED.getName()).gauge().value())
+            .isEqualTo(2.01);
+        assertThat(meterRegistry.get(BrokerCpuMetricsDoc.OVERCOMMITTED.getName()).gauge().value())
+            .isOne();
 
         final var childGroup = new CompletableFuture<ThreadGroup>();
         final var actor =
@@ -211,6 +253,10 @@ final class PhysicalTenantPartitionManagerIT {
           assertThat(readBudgetExhausted(pools, DEFAULT_PHYSICAL_TENANT_ID))
               .succeedsWithin(Duration.ofSeconds(5))
               .isEqualTo(false);
+
+          for (final var tenant : tenants) {
+            assertRaftRunsWithExhaustedBudget(pools.activePool(tenant).orElseThrow());
+          }
           assertThat(childGroup.get(10, TimeUnit.SECONDS))
               .isSameAs(pools.threadGroupOf("tenant2").orElseThrow());
           assertThat(accounting.usage("not-a-tenant")).isEmpty();
@@ -281,6 +327,57 @@ final class PhysicalTenantPartitionManagerIT {
     } finally {
       cluster.stop().join();
     }
+  }
+
+  private static ExporterRepository exporterRepository(final CompletableFuture<Context> context) {
+    final var factory =
+        new TestExporterFactory() {
+          @Override
+          public ControlledTestExporter newInstance() {
+            return new ControlledTestExporter().onConfigure(context::complete);
+          }
+        };
+    return new ExporterRepository(List.of(new ExporterDescriptor(factory.exporterId(), factory)));
+  }
+
+  private static void assertRaftRunsWithExhaustedBudget(final TenantScheduler pool)
+      throws Exception {
+    final var threads =
+        Thread.getAllStackTraces().keySet().stream()
+            .filter(thread -> thread.getThreadGroup() == pool.threadGroup())
+            .filter(AtomixThread.class::isInstance)
+            .map(AtomixThread.class::cast)
+            .toList();
+    final var server = raftThread(threads, "raft-server-");
+    final var flusher = raftThread(threads, "raft-log-");
+
+    final var gate = pool.scheduler().cpuBudgetGate();
+    // Hold the gate monitor so the sampler cannot refill the budget while the tasks run.
+    synchronized (gate) {
+      final var wasExhausted = gate.isExhausted();
+      gate.setExhausted(true);
+      try {
+        final var serverTask =
+            CompletableFuture.supplyAsync(Thread::currentThread, server.getContext());
+        final var flushTask = new CompletableFuture<Thread>();
+        flusher
+            .getContext()
+            .schedule(Duration.ZERO, () -> flushTask.complete(Thread.currentThread()));
+
+        assertThat(serverTask.get(5, TimeUnit.SECONDS)).isSameAs(server);
+        assertThat(flushTask.get(5, TimeUnit.SECONDS)).isSameAs(flusher);
+        assertThat(gate.isExhausted()).isTrue();
+      } finally {
+        gate.setExhausted(wasExhausted);
+      }
+    }
+  }
+
+  private static AtomixThread raftThread(final List<AtomixThread> threads, final String prefix) {
+    return threads.stream()
+        .filter(thread -> thread.getName().startsWith(prefix))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("Missing " + prefix + " thread in " + threads));
   }
 
   private static CompletableFuture<Boolean> readBudgetExhausted(

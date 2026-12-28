@@ -1,5 +1,7 @@
 import buildlogic.ARTIFACT_KIND
 import buildlogic.junitPlatformOptions
+import buildlogic.IntegrationTestNameSpec
+import buildlogic.VerifyIntegrationTestOptIn
 import buildlogic.skipWhen
 import buildlogic.spotbugsEngineVersion
 import buildlogic.requiredVersion
@@ -44,6 +46,9 @@ val isCi =
   providers.environmentVariable("CI").map { it.equals("true", ignoreCase = true) }.getOrElse(false)
 val quickly = providers.gradleProperty("quickly").asEnabledFlag()
 val skipErrorProne = providers.gradleProperty("errorprone.skip").asEnabledFlag().get()
+val errorPronePatchChecks = providers.gradleProperty("errorprone.patchChecks").orNull
+val errorPronePatchMinRelease =
+  providers.gradleProperty("errorprone.patchMinRelease").map { it.toInt() }.orElse(11).get()
 // Maven's error-prone.checks property is the single source of truth so the two builds cannot
 // enforce different checks.
 val errorProneChecks =
@@ -203,6 +208,27 @@ tasks.named<JavaCompile>("compileJava") {
   options.errorprone.option("NullAway:AcknowledgeRestrictiveAnnotations", "true")
 }
 
+if (errorPronePatchChecks != null) {
+  // One-off refactoring helper: run Error Prone in patch mode over main and test sources.
+  // Evaluated after project evaluation so module-level `options.release` overrides are visible.
+  afterEvaluate {
+    tasks.withType<JavaCompile>().configureEach {
+      if (name != "compileJava" && name != "compileTestJava") return@configureEach
+      // Skip tasks below the minimum language level (default 11). Override with
+      // -Perrorprone.patchMinRelease=<n>; for example, Varifier needs at least 10 for `var`.
+      val release = options.release.orNull ?: java.targetCompatibility.majorVersion.toInt()
+      if (release >= errorPronePatchMinRelease) {
+        options.errorprone.isEnabled.set(true)
+        options.errorprone.disableAllWarnings.set(false)
+        errorPronePatchChecks.split(",").forEach { options.errorprone.warn(it) }
+        options.errorprone.errorproneArgs.addAll(
+          listOf("-XepPatchChecks:$errorPronePatchChecks", "-XepPatchLocation:IN_PLACE")
+        )
+      }
+    }
+  }
+}
+
 tasks.withType<Javadoc>().configureEach { options.encoding = "utf-8" }
 
 val includeRandomTests = providers.gradleProperty("includeRandomTests").asEnabledFlag().get()
@@ -219,8 +245,6 @@ val testJvmHeap = extensions.create("testJvmHeap", TestJvmHeap::class.java)
 val testMaxForks = providers.gradleProperty("test.max.forks").orNull?.toInt() ?: 1
 val testRetryMaxRetries =
   providers.gradleProperty("test.max.retries").map { it.toInt() }.getOrElse(0)
-
-val itPatterns = listOf("**/IT*.class", "**/*IT.class", "**/*ITCase.class")
 
 tasks.withType<Test>().configureEach {
   skipWhen(quickly)
@@ -285,8 +309,7 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.named<Test>("test") {
-  description = "Runs unit tests (Maven surefire equivalent); excludes IT* patterns"
-  exclude(itPatterns)
+  description = "Runs unit tests (Maven surefire equivalent)"
 
   if (includeRandomTests) {
     systemProperty("processCount", "10")
@@ -295,17 +318,16 @@ tasks.named<Test>("test") {
   }
 }
 
-val it =
-  tasks.register<Test>("it") {
+// Maven splits IT-named classes into Failsafe in every module, but `it` is opt-in in Gradle. Fail
+// testClasses when a module has IT-named test sources without the convention so the first IT added
+// to a module cannot silently run in `test` or never run at all. Reads the test source set, so
+// extra srcDirs (src/it/java) and shared source directories are covered too.
+val verifyIntegrationTestOptIn =
+  tasks.register<VerifyIntegrationTestOptIn>("verifyIntegrationTestOptIn") {
     group = "verification"
-    description = "Runs integration tests (Maven failsafe equivalent); includes IT* patterns"
-    testClassesDirs = sourceSets["test"].output.classesDirs
-    classpath = sourceSets["test"].runtimeClasspath
-    shouldRunAfter(tasks.named("test"))
-    include(itPatterns)
-    providers.gradleProperty("it.exclude.tests").orNull?.split(",")?.forEach {
-      filter.excludeTestsMatching(it.trim())
-    }
+    description =
+      "Fails when IT-named test sources exist without buildlogic.integration-test-conventions"
+    itSources.from(sourceSets["test"].java.filter(IntegrationTestNameSpec()))
   }
 
-tasks.named("check") { dependsOn(it) }
+tasks.named("testClasses") { dependsOn(verifyIntegrationTestOptIn) }

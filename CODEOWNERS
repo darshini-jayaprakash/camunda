@@ -97,12 +97,14 @@
 /zeebe/backup @camunda/zeebe-distributed-platform
 /zeebe/backup-stores @camunda/zeebe-distributed-platform
 /zeebe/broker-client @camunda/zeebe-distributed-platform
+/zeebe/docs/broker-cpu-capacity.md @camunda/zeebe-distributed-platform
 /zeebe/cluster-behavior @camunda/zeebe-distributed-platform
 /zeebe/docker @camunda/zeebe-distributed-platform
 /zeebe/dynamic-config @camunda/zeebe-distributed-platform
 /zeebe/journal @camunda/zeebe-distributed-platform
 /zeebe/logstreams @camunda/zeebe-distributed-platform
 /zeebe/metadata-store @camunda/zeebe-distributed-platform
+/zeebe/msgpack-codegen @camunda/zeebe-distributed-platform
 /zeebe/restore @camunda/zeebe-distributed-platform
 /zeebe/restore-standalone @camunda/zeebe-distributed-platform
 /zeebe/scheduler @camunda/zeebe-distributed-platform
@@ -194,6 +196,8 @@
 /.agents/skills/load-test-ops/ @camunda/reliability-testing
 /.agents/skills/physical-tenants-load-test/ @camunda/reliability-testing
 /.agents/skills/rt-ext-contribution-review/ @camunda/reliability-testing
+/.agents/skills/reliability-review/ @camunda/reliability-testing
+/docs/reliability-review-guidelines.md @camunda/reliability-testing
 /.agents/skills/mutation-testing/ @camunda/zeebe-distributed-platform
 
 # CI skills
@@ -248,6 +252,11 @@
 /zeebe/gateway-protocol/src/main/proto/v2/ @camunda/c8-api-team
 /docs/rest-api-endpoint-guidelines.md @camunda/c8-api-team
 
+# OC API design review workflow
+/.github/workflows/oc-api-design-review.* @camunda/c8-api-team
+/.github/scripts/oc-api-design-review/ @camunda/c8-api-team
+/.agents/skills/oc-api-design-review/ @camunda/c8-api-team
+
 ############################
 ## Test Automation Team   ##
 ############################
@@ -268,6 +277,32 @@
 /.github/workflows/c8-orchestration-cluster-nightly-main-api-es.yml               @camunda/test-automation-team
 /.github/workflows/c8-orchestration-cluster-nightly-main-api-rdbms.yml            @camunda/test-automation-team
 /.github/workflows/c8-orchestration-cluster-nightly-main-e2e.yml                  @camunda/test-automation-team
+# OC E2E suite AI agents: workflows, their scripts; prompts live in qa/c8-orchestration-cluster-e2e-test-suite/AGENTS.md
+/.github/workflows/c8-orchestration-cluster-e2e-nightly-fix.yml                   @camunda/test-automation-team
+/.github/workflows/c8-orchestration-cluster-e2e-nightly-fix-agent.yml             @camunda/test-automation-team
+/.github/workflows/c8-orchestration-cluster-unskip-verify.yml                     @camunda/test-automation-team
+/.github/workflows/c8-orchestration-cluster-unskip-verify-agent.yml                @camunda/test-automation-team
+/.github/workflows/c8-orchestration-cluster-unskip-verify-cell.yml                @camunda/test-automation-team
+/.github/workflows/c8-orchestration-cluster-flakiness-fix.yml                     @camunda/test-automation-team
+/.github/workflows/c8-orchestration-cluster-flakiness-agent.yml                   @camunda/test-automation-team
+/.github/workflows/c8-orchestration-cluster-review-agent.yml                      @camunda/test-automation-team
+/.github/workflows/c8-orchestration-cluster-review-round.yml                      @camunda/test-automation-team
+/.github/workflows/c8-orchestration-cluster-flakiness-shards.yml                  @camunda/test-automation-team
+/.github/workflows/c8-orchestration-cluster-flakiness-shard.yml                   @camunda/test-automation-team
+/.github/workflows/c8-orchestration-cluster-flakiness-shard-run.yml               @camunda/test-automation-team
+/.github/scripts/oc-flakiness/                                                    @camunda/test-automation-team
+/.github/scripts/nightly-fix-*                                                    @camunda/test-automation-team
+/.github/scripts/unskip-*                                                         @camunda/test-automation-team
+/.github/scripts/test_unskip_*                                                    @camunda/test-automation-team
+/.github/scripts/test_workflow_wrap_debug_guard.py                                @camunda/test-automation-team
+/.github/scripts/agent-output-secret-scan.sh                                      @camunda/test-automation-team
+/.github/scripts/agent-text-defang.*                                              @camunda/test-automation-team
+/.github/scripts/test_agent_text_defang.py                                        @camunda/test-automation-team
+/.github/scripts/oc-agent-*                                                       @camunda/test-automation-team
+/.github/scripts/test_oc_agent_*                                                  @camunda/test-automation-team
+/.github/scripts/test_nightly_fix_*                                               @camunda/test-automation-team
+/.github/scripts/test_agent_output_*                                              @camunda/test-automation-team
+/qa/c8-orchestration-cluster-e2e-test-suite/AGENTS.md                            @camunda/test-automation-team
 /.github/workflows/trigger-coverage-gate.yml                                      @camunda/test-automation-team
 
 # AI PR review trial (camunda/pr-review-agent): each pod owns its caller and config

@@ -194,6 +194,14 @@ public interface RaftServer {
    */
   void removeRoleChangeListener(RaftRoleChangeListener listener);
 
+  /**
+   * Adds a listener that is called, on the Raft thread, when this member is fenced: its own
+   * incarnation is on the fence list of a committed configuration of the system partition, or a
+   * member rejected a request of it as fenced, or the leader sent it the fenced notice. The member
+   * is inactive then.
+   */
+  void addFencedListener(Runnable listener);
+
   /** Adds a failure listener */
   void addFailureListener(FailureListener listener);
 
@@ -324,6 +332,22 @@ public interface RaftServer {
    * @return A completable future to be completed once the server has joined the cluster.
    */
   CompletableFuture<RaftServer> join(Type type, Collection<MemberId> cluster);
+
+  /**
+   * Starts this raft server without a configuration, as an {@link RaftMember.Type#INACTIVE} member
+   * with an incarnation of its own. A server without data generates the incarnation and stores it
+   * before it answers anything, so it has the same one when it starts again. The server does not
+   * vote, poll or take entries until the leader sends it a configuration in which it is a {@link
+   * RaftMember.Type#PASSIVE} member of this incarnation; it then becomes passive. It stores the
+   * configuration only once it is committed: a server that restarts before that starts without a
+   * configuration again. A server whose stored configuration has it starts from it instead.
+   *
+   * <p>The future completes when the server has started, not when it has a configuration. It fails
+   * while another server of the same storage directory exists that has not been shut down.
+   *
+   * @return A completable future to be completed once the server has started.
+   */
+  CompletableFuture<RaftServer> startWithoutConfiguration();
 
   /**
    * Starts this raft server by joining an existing replication group as an {@link

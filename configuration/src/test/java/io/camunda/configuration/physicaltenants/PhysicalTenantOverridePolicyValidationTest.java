@@ -22,7 +22,7 @@ import org.springframework.mock.env.MockEnvironment;
 class PhysicalTenantOverridePolicyValidationTest {
 
   private static MockEnvironment environmentWith(final Map<String, Object> properties) {
-    final MockEnvironment environment = new MockEnvironment();
+    final var environment = new MockEnvironment();
     environment.getPropertySources().addFirst(new MapPropertySource("test", properties));
     return environment;
   }
@@ -111,7 +111,7 @@ class PhysicalTenantOverridePolicyValidationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"mode", "minimum-share", "sample-period"})
+  @ValueSource(strings = {"mode", "minimum-share", "reserved-fraction", "sample-period"})
   void shouldRejectTenantOverridingClusterWideCpuAllocationProperty(final String property) {
     // given a tenant attempting to override a cluster-wide cpu-allocation property
     final MockEnvironment environment =

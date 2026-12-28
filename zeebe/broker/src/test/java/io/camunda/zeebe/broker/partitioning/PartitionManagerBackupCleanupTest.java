@@ -161,7 +161,8 @@ final class PartitionManagerBackupCleanupTest {
     when(tenantScheduler.stop()).thenReturn(CompletableFuture.completedFuture(null));
     final var schedulers =
         PhysicalTenantActorSchedulers.dedicated(
-            id -> new TenantScheduler(tenantScheduler, new ThreadGroup("physical-tenant-" + id)));
+            id ->
+                new TenantScheduler(tenantScheduler, new ThreadGroup("physical-tenant-" + id), 2));
     final var manager =
         createManager(new TenantBackupStore(cfg -> null), Duration.ofSeconds(5), schedulers);
     assertThat(schedulers.threadGroupOf(TENANT_ID)).isEmpty();
@@ -341,6 +342,15 @@ final class PartitionManagerBackupCleanupTest {
       final TenantBackupStore tenantBackupStore,
       final Duration backupCleanupTimeout,
       final PhysicalTenantActorSchedulers schedulers) {
+    return createManager(
+        tenantBackupStore, backupCleanupTimeout, schedulers, mock(ExporterRepository.class));
+  }
+
+  static PartitionManagerImpl createManager(
+      final TenantBackupStore tenantBackupStore,
+      final Duration backupCleanupTimeout,
+      final PhysicalTenantActorSchedulers schedulers,
+      final ExporterRepository exporterRepository) {
     final var clusterServices = mock(ClusterServices.class);
     when(clusterServices.getMembershipService()).thenReturn(mock(ClusterMembershipService.class));
     final var brokerCfg = new BrokerCfg();
@@ -356,7 +366,7 @@ final class PartitionManagerBackupCleanupTest {
         mock(DiskSpaceUsageMonitor.class),
         List.of(),
         List.of(),
-        mock(ExporterRepository.class),
+        exporterRepository,
         mock(AtomixServerTransport.class),
         mock(JobStreamer.class),
         mock(ClusterConfigurationService.class),

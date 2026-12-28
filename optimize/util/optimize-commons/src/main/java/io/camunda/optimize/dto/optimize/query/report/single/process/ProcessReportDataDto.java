@@ -14,6 +14,7 @@ import io.camunda.optimize.dto.optimize.query.report.Combinable;
 import io.camunda.optimize.dto.optimize.query.report.single.ReportDataDefinitionDto;
 import io.camunda.optimize.dto.optimize.query.report.single.SingleReportDataDto;
 import io.camunda.optimize.dto.optimize.query.report.single.ViewProperty;
+import io.camunda.optimize.dto.optimize.query.report.single.configuration.DistributedByType;
 import io.camunda.optimize.dto.optimize.query.report.single.configuration.SingleReportConfigurationDto;
 import io.camunda.optimize.dto.optimize.query.report.single.process.distributed.ProcessReportDistributedByDto;
 import io.camunda.optimize.dto.optimize.query.report.single.process.filter.ProcessFilterDto;
@@ -210,7 +211,7 @@ public class ProcessReportDataDto extends SingleReportDataDto implements Combina
     if (!(o instanceof ProcessReportDataDto)) {
       return false;
     }
-    final ProcessReportDataDto that = (ProcessReportDataDto) o;
+    final var that = (ProcessReportDataDto) o;
     return Combinable.isCombinable(getView(), that.getView())
         && isGroupByCombinable(that)
         && Combinable.isCombinable(getDistributedBy(), that.getDistributedBy())
@@ -399,6 +400,26 @@ public class ProcessReportDataDto extends SingleReportDataDto implements Combina
     this.agentInsightsReport = agentInsightsReport;
   }
 
+  /**
+   * The report parts that only the seeded agent insights reports may use: the {@code agentRun}
+   * view, the {@code agentModel} group-by and the {@code agentModel} split. Empty when the report
+   * uses none of them. Report saving, entity import and report evaluation all check this list.
+   */
+  @JsonIgnore
+  public List<String> getAgentRunOnlyParts() {
+    final List<String> parts = new ArrayList<>();
+    if (view != null && view.getEntity() == ProcessViewEntity.AGENT_RUN) {
+      parts.add("the agentRun view");
+    }
+    if (groupBy != null && groupBy.getType() == ProcessGroupByType.AGENT_MODEL) {
+      parts.add("the agentModel group-by");
+    }
+    if (distributedBy != null && distributedBy.getType() == DistributedByType.AGENT_MODEL) {
+      parts.add("the agentModel split");
+    }
+    return parts;
+  }
+
   @JsonIgnore
   public boolean isSystemGeneratedReport() {
     return managementReport
@@ -417,7 +438,7 @@ public class ProcessReportDataDto extends SingleReportDataDto implements Combina
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    final ProcessReportDataDto that = (ProcessReportDataDto) o;
+    final var that = (ProcessReportDataDto) o;
     return managementReport == that.managementReport
         && instantPreviewReport == that.instantPreviewReport
         && agenticControlReport == that.agenticControlReport

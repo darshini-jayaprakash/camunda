@@ -1303,6 +1303,8 @@ components:
           additionalProperties: true
           description: Variables for the element.
           nullable: true
+      required:
+        - elementId
 
     JobUpdateRequest:
       type: object
@@ -1376,6 +1378,7 @@ components:
         filter:
           allOf:
             - $ref: '#/components/schemas/JobFilter'
+          minProperties: 1
           description: |
             The job filter. At least one dimension must be set.
             A property whose `$in` or `$notIn` list contains `null`, or that has no usable value

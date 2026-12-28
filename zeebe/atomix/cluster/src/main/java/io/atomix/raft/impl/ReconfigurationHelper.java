@@ -77,40 +77,46 @@ public final class ReconfigurationHelper {
           // included it in the quorum, then the other member cannot become leader and continue the
           // reconfiguration step.
           try {
+            raftContext.getCluster().start(0);
+            // The reload from the log skips the committed entries that the stored one covers.
+            raftContext.getCluster().reloadStoredConfiguration();
             raftContext.getCluster().reloadConfigurationFromLog();
+            final var storedType = raftContext.getCluster().getLocalMember().getType();
+            final var startType =
+                switch (storedType) {
+                  // No configuration at all: the member may replicate and catch up but must not
+                  // enter the voting follower role, and it must not stay INACTIVE either, which
+                  // accepts no appends and would prevent the join from completing, particularly
+                  // when joining a single-member cluster where this new node is already required
+                  // for quorum. ACTIVE joins keep starting as PASSIVE: starting them as PROMOTABLE
+                  // would satisfy both constraints too, but would surface the PROMOTABLE role on
+                  // the production one-shot join path before the dynamic-config orchestration
+                  // adopts two-phase joins (#57392); the leader's configuration promotes them
+                  // either way.
+                  case INACTIVE -> type == Type.ACTIVE ? Type.PASSIVE : type;
+                  // Never start above the requested type: non-voting members persist the leader's
+                  // uncommitted tail, so the stored type may come from a configuration entry that a
+                  // later leader has since truncated - a PROMOTABLE joiner must not enter the
+                  // voting follower role on the strength of such an entry while the leader still
+                  // counts it as non-voting.
+                  default -> Collections.min(List.of(storedType, type));
+                };
+            raftContext.transition(startType);
+            raftContext.getCluster().completeStart();
           } catch (final Exception e) {
-            LOGGER.warn("Failed to join cluster, could not reload configuration from log", e);
+            LOGGER.warn("Failed to join cluster, could not start from the stored state", e);
             result.completeExceptionally(e);
             return;
           }
-
-          final var storedType = raftContext.getCluster().getLocalMember().getType();
-          final var startType =
-              switch (storedType) {
-                // No configuration at all: the member may replicate and catch up but must not
-                // enter the voting follower role, and it must not stay INACTIVE either, which
-                // accepts no appends and would prevent the join from completing, particularly
-                // when joining a single-member cluster where this new node is already required
-                // for quorum. ACTIVE joins keep starting as PASSIVE: starting them as PROMOTABLE
-                // would satisfy both constraints too, but would surface the PROMOTABLE role on
-                // the production one-shot join path before the dynamic-config orchestration
-                // adopts two-phase joins (#57392); the leader's configuration promotes them
-                // either way.
-                case INACTIVE -> type == Type.ACTIVE ? Type.PASSIVE : type;
-                // Never start above the requested type: non-voting members persist the leader's
-                // uncommitted tail, so the stored type may come from a configuration entry that a
-                // later leader has since truncated - a PROMOTABLE joiner must not enter the
-                // voting follower role on the strength of such an entry while the leader still
-                // counts it as non-voting.
-                default -> Collections.min(List.of(storedType, type));
-              };
-          raftContext.transition(startType);
 
           // We don't know if the latest configuration loaded from the log is valid. So we will
           // retry join any way.
           final var joining =
               new DefaultRaftMember(
-                  raftContext.getCluster().getLocalMember().memberId(), type, Instant.now());
+                  raftContext.getCluster().getLocalMember().memberId(),
+                  type,
+                  Instant.now(),
+                  raftContext.getLocalIncarnation());
           final var knownAssistingMembers =
               clusterMembers.stream()
                   .filter(memberId -> !memberId.equals(joining.memberId()))
@@ -177,11 +183,14 @@ public final class ReconfigurationHelper {
               "Sent join request to all known members, but all failed. No more members left."));
       return;
     }
+    final var request = JoinRequest.builder().withJoiningMember(joining).build();
+    request.stampIncarnation(joining.incarnation());
     raftContext
         .getProtocol()
-        .join(receiver, JoinRequest.builder().withJoiningMember(joining).build())
+        .join(receiver, request)
         .whenCompleteAsync(
-            (response, error) -> {
+            (response, sendError) -> {
+              final var error = raftContext.responseError(receiver, response, sendError);
               if (error != null) {
                 final var cause = error.getCause();
                 if (cause instanceof NoSuchMemberException
@@ -501,7 +510,7 @@ public final class ReconfigurationHelper {
             },
             otherMembers);
 
-    final ForceConfigureRequest request =
+    final var request =
         ForceConfigureRequest.builder()
             .withTerm(configuration.term())
             .withIndex(configuration.index())

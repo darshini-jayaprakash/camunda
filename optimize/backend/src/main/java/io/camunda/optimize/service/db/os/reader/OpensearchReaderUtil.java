@@ -50,7 +50,13 @@ public class OpensearchReaderUtil {
       final Function<Map<String, Object>, T> toDto,
       final String errorMessage) {
     final SearchRequest.Builder request =
-        new SearchRequest.Builder().index(indexName).query(query).from(offset).size(limit);
+        new SearchRequest.Builder()
+            .index(indexName)
+            .query(query)
+            .from(offset)
+            .size(limit)
+            // an exact total, not one capped at 10,000
+            .trackTotalHits(t -> t.enabled(true));
     sortFields.forEach(
         field -> request.sort(o -> o.field(f -> f.field(field).order(SortOrder.Asc))));
     final SearchResponse<Map> response = osClient.search(request, Map.class, errorMessage);
@@ -165,12 +171,12 @@ public class OpensearchReaderUtil {
         break;
       }
       try {
-        final Optional<JsonData> optionalMappedHit = Optional.ofNullable(hit.source());
+        final var optionalMappedHit = Optional.ofNullable(hit.source());
         optionalMappedHit.ifPresent(
             hitValue -> {
               try {
                 final T definitionDto = hitValue.to(typeClass);
-                final Hit<T> adaptedHit =
+                final var adaptedHit =
                     new Hit.Builder<T>().index(hit.index()).source(definitionDto).build();
                 final T enrichedDto = mappingFunction.apply(adaptedHit);
                 results.add(enrichedDto);

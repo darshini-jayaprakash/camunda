@@ -2010,6 +2010,7 @@
 					"added": "Variable hinzugefügt",
 					"updated": "Variable aktualisiert",
 					"saveFailed": "Variable konnte nicht gespeichert werden",
+					"saveUnconfirmed": "Der gespeicherte Wert konnte nicht bestätigt werden. Aktualisieren Sie die Seite, bevor Sie es erneut versuchen.",
 					"fetchFailed": "Variable konnte nicht abgerufen werden",
 					"addVariable": "Variable hinzufügen",
 					"edit": "Variable {{name}} bearbeiten",
@@ -2031,6 +2032,8 @@
 						"emptyName": "Name muss ausgefüllt sein",
 						"invalidName": "Name ist ungültig",
 						"duplicateName": "Name muss eindeutig sein",
+						"browserPrecision": "Dieser Browser kann diese Zahl nicht ohne Genauigkeitsverlust speichern. Versuchen Sie es mit einem neueren Browser.",
+						"decimalPrecision": "Beim Speichern würde eine Zahl gerundet. Verwenden Sie weniger signifikante Stellen oder geben Sie ganze Zahlen ohne Dezimalpunkt oder Exponenten ein.",
 						"invalidValue": "Wert muss JSON sein",
 						"emptyValue": "Wert muss ausgefüllt sein"
 					}
@@ -2326,9 +2329,8 @@
 				},
 				"variableHistory": {
 					"viewHistory": "Verlauf von {{name}} anzeigen",
-					"heading": "Verlauf von {{name}}",
+					"heading": "Verlauf von <code/>",
 					"back": "Zurück zu den Variablen",
-					"scope": "Gültigkeitsbereich",
 					"scopeGlobal": "Global",
 					"scopeLocal": "Lokal · {{element}}",
 					"currentValue": "Aktueller Wert",
@@ -2336,13 +2338,12 @@
 					"columns": {
 						"element": "Element",
 						"actor": "Akteur",
-						"operation": "Vorgang",
 						"value": "Wert",
 						"time": "Zeit"
 					},
-					"count_one": "{{loaded}} von {{count}} Änderung",
-					"count_other": "{{loaded}} von {{count}} Änderungen",
-					"countLowerBound": "{{loaded}} von {{count}}+ Änderungen",
+					"count_one": "{{count}} Änderung",
+					"count_other": "{{count}} Änderungen",
+					"countLowerBound": "{{count}}+ Änderungen",
 					"filterByElement": "Nur Änderungen bei {{element}} anzeigen",
 					"filteredBy": "Gefiltert nach: {{element}}",
 					"removeElementFilter": "Filter entfernen: {{element}}",
@@ -2351,9 +2352,11 @@
 					"sortByTimeOldestFirst": "Nach Zeit sortieren, aktuell älteste zuerst",
 					"actorTypes": {
 						"USER": "Benutzer",
-						"CLIENT": "Client",
-						"ENGINE": "Engine",
 						"UNKNOWN": "Unbekannt"
+					},
+					"actorTypeDescriptions": {
+						"CLIENT": "Client (Job Worker oder Integration)",
+						"ENGINE": "Engine (Mapping oder Skript)"
 					},
 					"agentActor": "KI-Agent · {{client}}",
 					"operations": {
@@ -2409,26 +2412,27 @@
 					"fullValueError": "Wir konnten den vollständigen historischen Wert nicht laden",
 					"fullValueForbidden": "Sie haben keine Berechtigung, den vollständigen historischen Wert anzuzeigen",
 					"forbidden": "Sie haben keine Berechtigung, den Verlauf dieser Variable anzuzeigen",
-					"forbiddenInfo": "Wenden Sie sich an Ihren Admin, um Zugriff anzufordern.",
+					"forbiddenInfo": "Bitten Sie Ihren Admin um die Berechtigung „Prozessinstanz lesen“ für {{process}}.",
 					"expandRow": "Änderung aufklappen",
 					"collapseRow": "Änderung zuklappen",
 					"previousValue": "Vorheriger Wert",
+					"previousRecordedValue": "Vorheriger aufgezeichneter Wert",
 					"newValue": "Neuer Wert",
 					"initialValue": "Anfangswert",
-					"notRecorded": "Nicht aufgezeichnet",
+					"previousValueNotRecorded": "Vorheriger Wert nicht aufgezeichnet",
+					"copyPreviousValue": "Vorherigen Wert kopieren",
+					"copyNewValue": "Neuen Wert kopieren",
+					"copyInitialValue": "Anfangswert kopieren",
 					"openFullDiff": "Vollständigen Vergleich öffnen",
+					"openFullValue": "Vollständigen Wert öffnen",
 					"fullDiffTitle": "Änderung von {{name}} durch {{actor}} am {{time}}",
 					"close": "Schließen",
 					"loadingChange": "Änderung wird geladen",
 					"entryError": "Wir konnten diese Änderung nicht laden",
 					"entryForbidden": "Sie haben keine Berechtigung, diese Änderung anzuzeigen",
-					"operationTypes": {
-						"CREATE": "Erstellt",
-						"UPDATE": "Aktualisiert"
-					},
 					"meta": {
-						"changeType": "Änderungsart",
-						"elementInstanceKey": "Elementinstanzschlüssel"
+						"elementInstanceKey": "Elementinstanzschlüssel",
+						"operation": "Vorgang"
 					}
 				}
 			},
@@ -2485,7 +2489,8 @@
 					"viewBatchOperation": "Batch-Vorgang {{key}} anzeigen",
 					"viewProcessInstance": "Prozessinstanz {{key}} anzeigen",
 					"viewDecisionInstance": "Entscheidungsinstanz {{key}} anzeigen",
-					"viewUserTask": "Benutzeraufgabe {{key}} anzeigen"
+					"viewUserTask": "Benutzeraufgabe {{key}} anzeigen",
+					"viewHistory": "Verlauf anzeigen"
 				},
 				"details": {
 					"batchOperationType": "Batch-Vorgangstyp",

@@ -1,10 +1,10 @@
 {
   "metadata": {
     "sourceRepo": "https://github.com/camunda/camunda",
-    "commit": "70d4bf2f866bcd28a950f159e8b87dce8ee359bd",
-    "generatedAt": "2026-12-16T12:07:59.224Z",
+    "commit": "e88768144b6a2eb816dd7136c828679625d0d9e1",
+    "generatedAt": "2026-12-22T07:36:35.282Z",
     "specPath": "zeebe/gateway-protocol/src/main/proto/v2/rest-api.yaml",
-    "specSha256": "f0fc459dc85745e6eef4651d187c690ec3846d12bc582d6d9366bc6acb4f064f"
+    "specSha256": "38df25a36f1ebe45f6f0098802a51ac600e71c69f310c102d57f13498a373ae1"
   },
   "responses": [
     {
@@ -4188,6 +4188,11 @@
                         "type": "number"
                       },
                       {
+                        "name": "processName",
+                        "type": "string",
+                        "nullable": true
+                      },
+                      {
                         "name": "resourceName",
                         "type": "string"
                       },
@@ -4606,6 +4611,11 @@
                 },
                 {
                   "name": "rootProcessInstanceKey",
+                  "type": "string",
+                  "nullable": true
+                },
+                {
+                  "name": "startDate",
                   "type": "string",
                   "nullable": true
                 },
@@ -7935,6 +7945,10 @@
           },
           {
             "name": "processInstanceKey",
+            "type": "string"
+          },
+          {
+            "name": "processName",
             "type": "string"
           },
           {

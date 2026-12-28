@@ -14,7 +14,6 @@ import type {QuerySortOrder, VariableHistoryItem} from '@camunda/camunda-api-zod
 import type {BusinessObjects} from 'bpmn-js/lib/NavigatedViewer';
 import {formatTimestamp} from '#/operate/shared/utils/formatTimestamp';
 import {getVariableHistoryActor} from '../getVariableHistoryActor';
-import {getVariableOperationLabel} from '../getVariableOperationLabel';
 import {getVariableHistoryElementId} from '../getVariableHistoryElementId';
 import {VariableHistoryEntryDetails} from './VariableHistoryEntryDetails';
 import {VariableHistoryElement} from './VariableHistoryElement';
@@ -32,6 +31,8 @@ type Props = {
 	isFetchingNextPage: boolean;
 	filterLabel: string | null;
 	businessObjects?: BusinessObjects;
+	previousValueLabel: string;
+	forbiddenInfo: string;
 	resolveElementName: (elementId: string) => string;
 	onRemoveFilter: () => void;
 	onSort: () => void;
@@ -51,6 +52,8 @@ const VariableHistoryTable: React.FC<Props> = ({
 	isFetchingNextPage,
 	filterLabel,
 	businessObjects,
+	previousValueLabel,
+	forbiddenInfo,
 	resolveElementName,
 	onRemoveFilter,
 	onSort,
@@ -76,7 +79,7 @@ const VariableHistoryTable: React.FC<Props> = ({
 				cell: ({row}) => {
 					const actor = getVariableHistoryActor(row.original, {t, getElementName: resolveElementName});
 					return (
-						<span className="flex flex-col text-sm">
+						<span className="flex min-w-14 flex-col text-sm">
 							<span className="wrap-anywhere">{actor.name}</span>
 							{actor.typeLabel !== actor.name && (
 								<span className="text-xs text-neutral-foreground-subtle">{actor.typeLabel}</span>
@@ -84,13 +87,6 @@ const VariableHistoryTable: React.FC<Props> = ({
 						</span>
 					);
 				},
-			},
-			{
-				id: 'operation',
-				header: t('operate.processInstance.variableHistory.columns.operation'),
-				cell: ({row}) => (
-					<span className="text-sm">{getVariableOperationLabel(t, row.original.variableOperationType)}</span>
-				),
 			},
 			{
 				id: 'value',
@@ -132,10 +128,21 @@ const VariableHistoryTable: React.FC<Props> = ({
 				nextPageCursor={nextPageCursor}
 				isPlaceholderData={isPlaceholderData}
 				hasElementFilter={hasElementFilter}
+				previousValueLabel={previousValueLabel}
+				forbiddenInfo={forbiddenInfo}
 				resolveElementName={resolveElementName}
 			/>
 		),
-		[items, order, nextPageCursor, isPlaceholderData, hasElementFilter, resolveElementName],
+		[
+			items,
+			order,
+			nextPageCursor,
+			isPlaceholderData,
+			hasElementFilter,
+			previousValueLabel,
+			forbiddenInfo,
+			resolveElementName,
+		],
 	);
 
 	return (

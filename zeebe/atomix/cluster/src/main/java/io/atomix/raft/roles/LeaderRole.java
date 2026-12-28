@@ -72,9 +72,12 @@ import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.Future;
+import java.util.stream.Stream;
 
 /** Leader state. */
 public final class LeaderRole extends ActiveRole implements ZeebeLogAppender {
@@ -84,7 +87,7 @@ public final class LeaderRole extends ActiveRole implements ZeebeLogAppender {
   private final LeadershipTransferRunner leadershipTransferRunner;
   private Scheduled appendTimer;
   private long configuring;
-  private CompletableFuture<Void> commitInitialEntriesFuture;
+  private volatile CompletableFuture<Void> commitInitialEntriesFuture;
   private ApplicationEntry lastZbEntry = null;
   private CompletableFuture<ReconfigureResponse> ongoingReconfigurationRequestFuture;
 
@@ -120,10 +123,20 @@ public final class LeaderRole extends ActiveRole implements ZeebeLogAppender {
     takeLeadership();
 
     // Append an initial no-op entry to the log, so that the leader can commit its log prefix.
-    // Note this does not append a configuration entry: the current configuration keeps the term of
-    // whichever entry introduced it, across any number of elections.
     appendInitialEntries();
     commitInitialEntriesFuture = commitInitialEntries();
+    // A forced or joint configuration is left by appending an entry anyway. Appending the first
+    // entry instead would leave it as a side effect, and a reconfiguration accepted in between
+    // would then get the exit entry appended on top of its uncommitted joint entry.
+    if (raft.isSystemPartition()
+        && !jointConsensus()
+        && !forcedConfiguration()
+        && !hasConfigurationEntry()) {
+      // The leadership is announced and other entries are appended only when this future
+      // completes, so the configuration entry comes before both.
+      commitInitialEntriesFuture =
+          commitInitialEntriesFuture.thenCompose(ignored -> commitFirstConfiguration());
+    }
     lastZbEntry = findLastZeebeEntry();
 
     if (jointConsensus() || forcedConfiguration()) {
@@ -280,6 +293,35 @@ public final class LeaderRole extends ActiveRole implements ZeebeLogAppender {
                       "Requested configuration %s must be empty or have at least one active member"
                           .formatted(updatedMembers))
                   .build()));
+    }
+
+    if (raft.isFencingEnabled()) {
+      final var fenced = request.fenced();
+      if (!fenced.containsAll(configuration.fenced())) {
+        return CompletableFuture.completedFuture(
+            logResponse(
+                ReconfigureResponse.builder()
+                    .withStatus(Status.ERROR)
+                    .withError(
+                        Type.CONFIGURATION_ERROR,
+                        "A reconfiguration cannot remove committed fences")
+                    .build()));
+      }
+      if (Stream.concat(currentMembers.stream(), updatedMembers.stream())
+          .anyMatch(
+              member ->
+                  member.getType() == RaftMember.Type.ACTIVE
+                      && fenced.contains(
+                          new FencedMember(member.memberId(), member.incarnation())))) {
+        return CompletableFuture.completedFuture(
+            logResponse(
+                ReconfigureResponse.builder()
+                    .withStatus(Status.ERROR)
+                    .withError(
+                        Type.CONFIGURATION_ERROR,
+                        "A voter must not be fenced during joint consensus")
+                    .build()));
+      }
     }
 
     if (Configuration.equalMembership(
@@ -551,9 +593,13 @@ public final class LeaderRole extends ActiveRole implements ZeebeLogAppender {
                   .build()));
       return;
     }
-    // The final configuration keeps the fence list and the membership version of the joint one.
+    // The final configuration keeps the membership version of the joint one. In the system
+    // partition, it also fences the members that leave. It is the final configuration and not the
+    // joint one that fences them, as a leaving voter still counts for the old quorum in the joint
+    // phase. Every leader that ends a joint phase does this, also one that did not start it.
     final var joint = raft.getCluster().getConfiguration();
-    configure(updatedMembers, List.of(), joint.fenced(), joint.membershipVersion())
+    final var fenced = withLeavingMembersFenced(joint);
+    configure(updatedMembers, List.of(), fenced, joint.membershipVersion())
         .whenComplete(
             (leftJointConsensusIndex, leftJointConsensusError) -> {
               if (leftJointConsensusError == null) {
@@ -565,7 +611,7 @@ public final class LeaderRole extends ActiveRole implements ZeebeLogAppender {
                             .withTerm(configuration.term())
                             .withTime(configuration.time())
                             .withMembers(updatedMembers)
-                            .withFenced(joint.fenced())
+                            .withFenced(fenced)
                             .withMembershipVersion(joint.membershipVersion())
                             .build()));
               } else {
@@ -577,6 +623,32 @@ public final class LeaderRole extends ActiveRole implements ZeebeLogAppender {
                             .build()));
               }
             });
+  }
+
+  /**
+   * The fence list of the configuration that ends the joint phase. Outside the system partition it
+   * is the fence list of the joint configuration. In the system partition it is that list, and each
+   * member that is in the old members but not in the new members, with its incarnation. The
+   * replaced incarnation of a member is such a member, as the new members have the member with
+   * another incarnation.
+   */
+  private Collection<FencedMember> withLeavingMembersFenced(final Configuration joint) {
+    if (!raft.isFencingEnabled()) {
+      return joint.fenced();
+    }
+    final var fenced = new LinkedHashSet<>(joint.fenced());
+    for (final var old : joint.oldMembers()) {
+      final var stays =
+          joint.newMembers().stream()
+              .anyMatch(
+                  member ->
+                      member.memberId().equals(old.memberId())
+                          && member.incarnation() == old.incarnation());
+      if (!stays) {
+        fenced.add(new FencedMember(old.memberId(), old.incarnation()));
+      }
+    }
+    return List.copyOf(fenced);
   }
 
   private boolean isDuplicateReconfigureRequest(final ReconfigureRequest request) {
@@ -679,6 +751,64 @@ public final class LeaderRole extends ActiveRole implements ZeebeLogAppender {
     appendEntry(new RaftLogEntry(term, new InitialEntry()));
   }
 
+  /**
+   * Whether the log has the entry of the current configuration. The index of the configuration is
+   * not enough: a follower takes a configuration from the leader before it gets its entry, so a
+   * leader elected after a leader that stopped in between has the index of an entry that its log
+   * does not have.
+   */
+  private boolean hasConfigurationEntry() {
+    final var configuration = raft.getCluster().getConfiguration();
+    if (configuration.index() == 0) {
+      return false;
+    }
+    if (configuration.index() < raft.getLog().getFirstIndex()) {
+      // compacted, so it was committed
+      return true;
+    }
+    try (final RaftLogReader reader = raft.getLog().openUncommittedReader()) {
+      reader.seek(configuration.index());
+      if (!reader.hasNext()) {
+        return false;
+      }
+      final var entry = reader.next();
+      // not its term: the stored term of a configuration that a legacy request disseminated is the
+      // term of the request, not of the entry
+      return entry.index() == configuration.index() && entry.entry() instanceof ConfigurationEntry;
+    }
+  }
+
+  /**
+   * Appends a configuration entry with the members of the configuration that the partition started
+   * with, and completes once it is committed. A partition that never changed its members has
+   * configuration index 0, which hides from a probe that it exists. A leader of a later term finds
+   * the entry in its log when the entry of an earlier leader survived, and appends it otherwise.
+   */
+  private CompletableFuture<Void> commitFirstConfiguration() {
+    raft.checkThread();
+    final var current = raft.getCluster().getConfiguration();
+    final var future = new CompletableFuture<Void>();
+    // The configuration is joint if the no-op of this leader restored a joint entry that its log
+    // had, while it held the final configuration in memory: leaving members need their fence then.
+    final var fenced = withLeavingMembersFenced(current);
+    configure(current.newMembers(), List.of(), fenced, current.membershipVersion())
+        .whenComplete(
+            (index, error) -> {
+              raft.checkThread();
+              if (!isRunning()) {
+                return;
+              }
+              if (error == null) {
+                future.complete(null);
+              } else {
+                log.info("Failed to commit the first configuration entry, stepping down", error);
+                raft.setLeader(null);
+                raft.transition(RaftServer.Role.FOLLOWER);
+              }
+            });
+    return future;
+  }
+
   /** Commits a no-op entry to the log, ensuring any entries from a previous term are committed. */
   private CompletableFuture<Void> commitInitialEntries() {
     // The Raft protocol dictates that leaders cannot commit entries from previous terms until
@@ -724,6 +854,7 @@ public final class LeaderRole extends ActiveRole implements ZeebeLogAppender {
     raft.checkThread();
     if (isRunning()) {
       appender.appendEntries();
+      appender.stepDownIfQuorumUnreachable();
     }
   }
 
@@ -1039,6 +1170,13 @@ public final class LeaderRole extends ActiveRole implements ZeebeLogAppender {
     if (!isRunning()) {
       appendListener.onWriteError(
           new NoLeader("LeaderRole is closed and cannot be used as appender"));
+      return;
+    }
+
+    // getAppender() can expose the role before the leadership notification. Do not allow a
+    // write to occupy the slot reserved for the system partition's first configuration.
+    if (raft.isSystemPartition() && commitInitialEntriesFuture.state() != Future.State.SUCCESS) {
+      appendListener.onWriteError(new NoLeader("The system partition leader is not ready"));
       return;
     }
 

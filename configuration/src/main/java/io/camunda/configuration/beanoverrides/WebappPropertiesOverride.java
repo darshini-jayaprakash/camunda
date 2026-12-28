@@ -45,9 +45,9 @@ public class WebappPropertiesOverride {
   @Bean
   @Primary
   public WebappProperties webappProperties() {
-    final WebappProperties resolved = new WebappProperties();
+    final var resolved = new WebappProperties();
     BeanUtils.copyProperties(webappProperties, resolved);
-    final Cloud resolvedCloud = new Cloud();
+    final var resolvedCloud = new Cloud();
     BeanUtils.copyProperties(webappProperties.getCloud(), resolvedCloud);
     resolved.setCloud(resolvedCloud);
 
@@ -60,7 +60,14 @@ public class WebappPropertiesOverride {
   }
 
   private List<String> computeActiveComponents() {
-    return KNOWN_COMPONENTS.stream().filter(this::isComponentUiEnabled).toList();
+    return KNOWN_COMPONENTS.stream().filter(this::isComponentAvailable).toList();
+  }
+
+  private boolean isComponentAvailable(final String name) {
+    // Admin's UI needs both the identity and admin switches, as in
+    // WebappsHelper#isIdentityUiEnabled
+    return isComponentUiEnabled(name)
+        && (!"admin".equals(name) || isComponentUiEnabled("identity"));
   }
 
   private boolean isComponentUiEnabled(final String name) {

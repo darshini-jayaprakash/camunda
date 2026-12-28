@@ -51,6 +51,16 @@ val camundaSpringBoot3StarterPomVersions: Map<String, String> =
 
 val rootPomVersion = settingsPomResolver.projectVersionForPom("pom.xml")
 
+val testingCamundaProcessTestJavaPomVersions: Map<String, String> =
+    settingsPomResolver.propertiesForPom("testing/camunda-process-test-java/pom.xml")
+
+val cptConnectorsDockerImageVersion =
+    settingsPomResolver.resolveProperty(
+        "io.camunda.process.test.connectorsDockerImageVersion",
+        testingCamundaProcessTestJavaPomVersions,
+        mapOf("project.version" to rootPomVersion),
+    )
+
 fun pomVersion(key: String) = settingsPomResolver.resolveProperty(key, bomPomVersions, pomVersions)
 
 fun optimizePomVersion(key: String) =
@@ -83,9 +93,8 @@ rootPomVersion.let { versionFromMaven ->
     }
 }
 
-// Aggregator projects do not apply the Java conventions and therefore do not have the lifecycle
-// tasks used by the shared CI commands. Register local placeholders after each project has been
-// configured instead of mutating subprojects from the root project.
+// Shared CI shards can target projects without a test suite. Use plain tasks for placeholders
+// so IDEs don't treat them as test runners.
 gradle.lifecycle.afterProject {
     if ("test" !in tasks.names) {
         tasks.register("test") {
@@ -94,9 +103,20 @@ gradle.lifecycle.afterProject {
         }
     }
     if ("it" !in tasks.names) {
+        // Running :<module>:it must fail when IT-named tests were added without opting in, like the
+        // testClasses guard, instead of the placeholder reporting success without compiling them.
+        val optInGuard =
+            if ("verifyIntegrationTestOptIn" in tasks.names) {
+                tasks.named("verifyIntegrationTestOptIn")
+            } else {
+                null
+            }
         tasks.register("it") {
             group = "verification"
             description = "No-op placeholder (module has no integration tests)"
+            if (optInGuard != null) {
+                dependsOn(optInGuard)
+            }
         }
     }
 }
@@ -134,6 +154,7 @@ dependencyResolutionManagement {
                 optimizePomVersion = { key -> optimizePomVersion(key) },
                 starterPomVersion = { key -> starterPomVersion(key) },
                 langchain4jVersion = langchain4jVersion,
+                cptConnectorsDockerImageVersion = cptConnectorsDockerImageVersion,
             )
         }
     }
@@ -311,6 +332,8 @@ registerProject(":zeebe-atomix-membership-api", "zeebe/atomix/membership-api")
 
 registerProject(":zeebe-msgpack-value", "zeebe/msgpack-value")
 
+registerProject(":zeebe-msgpack-codegen", "zeebe/msgpack-codegen")
+
 registerProject(":zeebe-qa-util", "zeebe/qa/util")
 
 registerProject(":camunda-schema-manager", "schema-manager")
@@ -432,6 +455,8 @@ registerProject(":camunda-secret-store-gcp", "secret-store/secret-store-gcp")
 registerProject(":camunda-secret-store-env", "secret-store/secret-store-env")
 
 registerProject(":camunda-secret-store-azure", "secret-store/secret-store-azure")
+
+registerProject(":camunda-secret-store-hashicorp-vault", "secret-store/secret-store-hashicorp-vault")
 
 registerProject(":zeebe-rebalance", "zeebe/rebalance")
 

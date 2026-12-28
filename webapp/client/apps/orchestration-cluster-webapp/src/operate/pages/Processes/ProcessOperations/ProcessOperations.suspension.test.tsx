@@ -40,13 +40,9 @@ import {
 } from '#/shared-test-modules/api-mocks/batch-operations';
 import {Notifications} from '#/shared/notifications/components/Notifications';
 import {notificationsStore} from '#/shared/notifications/notifications.store';
-import {clearSessionState, storeSessionState} from '#/shared/browser-storage/session-storage';
 import {selectedDefinitionsQuery} from '#/operate/shared/queries/processDefinitions.queries';
 import {BatchOperations} from '#/operate/pages/BatchOperations/BatchOperations';
-
-storeSessionState('enabledFeatureFlags', ['processDefinitionSuspension']);
-const {ProcessOperations} = await import('./ProcessOperations');
-clearSessionState('enabledFeatureFlags');
+import {ProcessOperations} from './ProcessOperations';
 
 const DEFINITION = createProcessDefinition({
 	name: 'Order Process',
@@ -99,7 +95,9 @@ function mockRunningInstancesCount(totalItems: number) {
 			filter: z.strictObject({
 				processDefinitionKey: z.strictObject({$eq: z.literal(DEFINITION.processDefinitionKey)}),
 				$or: z.tuple([
-					z.strictObject({state: z.strictObject({$eq: z.literal('ACTIVE')})}),
+					z.strictObject({
+						state: z.strictObject({$in: z.tuple([z.literal('ACTIVE'), z.literal('SUSPENDED')])}),
+					}),
 					z.strictObject({hasIncident: z.literal(true)}),
 				]),
 			}),
@@ -453,7 +451,7 @@ describe('<ProcessOperations /> definition suspension', () => {
 			deleteAfter: DELETE_ACTION_NAME,
 		},
 	] as const)(
-		'should refresh whether the version can be deleted once the $action instances batch operation completes',
+		'should enable or disable deletion based on the fresh running instances count once the $action instances batch operation completes',
 		async (
 			{
 				action,

@@ -46,7 +46,7 @@ class PhysicalTenantSecretsOverlayTest {
   }
 
   private PhysicalTenantResolver newResolver() {
-    final Camunda camunda = new Camunda();
+    final var camunda = new Camunda();
     Binder.get(environment).bind(Camunda.PREFIX, Bindable.ofInstance(camunda));
     return PhysicalTenantResolver.of(environment, camunda);
   }
@@ -770,6 +770,72 @@ class PhysicalTenantSecretsOverlayTest {
     // then the default tenant's azure store reads the vault URL from it
     assertThat(azureStoreOf(resolver, PhysicalTenantIds.DEFAULT_PHYSICAL_TENANT_ID).getVaultUrl())
         .isEqualTo("https://env.vault.azure.net");
+  }
+
+  @Test
+  void shouldOverlayHashiCorpVaultStoreRoleAndNamespacePerTenant() {
+    // given a root Vault store and a tenant that overrides only its namespace and role
+    setProperties(
+        new HashMap<>(
+            Map.of(
+                "camunda.secrets.stores.hashicorp-vault.default.address",
+                "https://vault.example.com:8200",
+                "camunda.secrets.stores.hashicorp-vault.default.auth-method",
+                "kubernetes",
+                "camunda.secrets.stores.hashicorp-vault.default.role",
+                "root-role",
+                "camunda.physical-tenants.pt1.secrets.stores.hashicorp-vault.default.namespace",
+                "pt1",
+                "camunda.physical-tenants.pt1.secrets.stores.hashicorp-vault.default.role",
+                "pt1-role")),
+        "pt1");
+
+    // when the resolver produces a Camunda per tenant
+    final PhysicalTenantResolver resolver = newResolver();
+
+    // then pt1 inherits the root's address and sign-in method and keeps its own role and namespace
+    final var pt1Store = hashicorpVaultStoreOf(resolver, "pt1");
+    assertThat(pt1Store.getAddress()).isEqualTo("https://vault.example.com:8200");
+    assertThat(pt1Store.getAuthMethod())
+        .isEqualTo(Secrets.HashiCorpVaultStore.AuthMethod.KUBERNETES);
+    assertThat(pt1Store.getNamespace()).isEqualTo("pt1");
+    assertThat(pt1Store.getRole()).isEqualTo("pt1-role");
+    final var defaultStore =
+        hashicorpVaultStoreOf(resolver, PhysicalTenantIds.DEFAULT_PHYSICAL_TENANT_ID);
+    assertThat(defaultStore.getNamespace()).isNull();
+    assertThat(defaultStore.getRole()).isEqualTo("root-role");
+  }
+
+  @Test
+  void shouldBindHashiCorpVaultStoreAddressFromEnvironmentVariable() {
+    // given the address comes from an environment variable
+    environment
+        .getPropertySources()
+        .addFirst(
+            new SystemEnvironmentPropertySource(
+                StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+                Map.of(
+                    "CAMUNDA_SECRETS_STORES_HASHICORPVAULT_DEFAULT_ADDRESS",
+                    "https://env.vault.example.com")));
+
+    // when the resolver produces a Camunda per tenant
+    final PhysicalTenantResolver resolver = newResolver();
+
+    // then the default tenant's Vault store reads the address from it
+    assertThat(
+            hashicorpVaultStoreOf(resolver, PhysicalTenantIds.DEFAULT_PHYSICAL_TENANT_ID)
+                .getAddress())
+        .isEqualTo("https://env.vault.example.com");
+  }
+
+  private static Secrets.HashiCorpVaultStore hashicorpVaultStoreOf(
+      final PhysicalTenantResolver resolver, final String tenantId) {
+    return resolver
+        .forPhysicalTenant(tenantId)
+        .getSecrets()
+        .getStores()
+        .getHashicorpVault()
+        .get("default");
   }
 
   private static Secrets.AzureKeyVaultStore azureStoreOf(

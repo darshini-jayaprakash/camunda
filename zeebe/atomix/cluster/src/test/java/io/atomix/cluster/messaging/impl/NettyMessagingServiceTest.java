@@ -30,6 +30,7 @@ import io.atomix.cluster.messaging.MessagingException;
 import io.atomix.utils.net.Address;
 import io.camunda.zeebe.test.util.junit.RegressionTest;
 import io.camunda.zeebe.test.util.socket.SocketUtil;
+import io.camunda.zeebe.util.concurrency.ThreadGroups;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.netty.buffer.Unpooled;
@@ -144,6 +145,36 @@ final class NettyMessagingServiceTest {
               return Long.parseLong(columns[UID_COLUMN]) == uid;
             })
         .count();
+  }
+
+  @Test
+  void shouldKeepSharedEventLoopInRootGroupWhenTenantOpensConnection() throws Exception {
+    // given
+    final var tenantGroup = new ThreadGroup(UUID.randomUUID().toString());
+    final var loopback = InetAddress.getLoopbackAddress().getHostAddress();
+    try (final var clientPort = SocketUtil.reserveNextPort();
+        final var serverPort = SocketUtil.reserveNextPort();
+        final var client = newMessagingService(Address.from(loopback, clientPort.port()));
+        final var server = newMessagingService(Address.from(loopback, serverPort.port()));
+        final var tenant =
+            Executors.newSingleThreadExecutor(Thread.ofPlatform().group(tenantGroup).factory())) {
+      startMessagingServices(client, server);
+
+      // when
+      final var connection =
+          tenant
+              .submit(() -> client.getChannelPool().getChannel(server.address(), nextSubject()))
+              .get(5, TimeUnit.SECONDS);
+      final var channel = connection.get(5, TimeUnit.SECONDS);
+
+      // then
+      final var workerGroup =
+          channel
+              .eventLoop()
+              .submit(() -> Thread.currentThread().getThreadGroup())
+              .get(5, TimeUnit.SECONDS);
+      assertThat(workerGroup).isSameAs(ThreadGroups.rootGroup());
+    }
   }
 
   @ParameterizedTest(name = "keepAlive={0}")
@@ -438,7 +469,7 @@ final class NettyMessagingServiceTest {
     @Test
     void testSendAndReceive() {
       final String subject = nextSubject();
-      final AtomicBoolean handlerInvoked = new AtomicBoolean(false);
+      final var handlerInvoked = new AtomicBoolean(false);
       final AtomicReference<byte[]> request = new AtomicReference<>();
       final AtomicReference<Address> sender = new AtomicReference<>();
 
@@ -474,7 +505,7 @@ final class NettyMessagingServiceTest {
           });
       Uninterruptibles.awaitUninterruptibly(latch1);
 
-      final CountDownLatch latch2 = new CountDownLatch(1);
+      final var latch2 = new CountDownLatch(1);
       response = netty1.sendAsync(invalidAddress, subject, "hello world".getBytes());
       response.whenComplete(
           (r, e) -> {
@@ -576,7 +607,7 @@ final class NettyMessagingServiceTest {
     @Test
     void testTransientSendAndReceive() {
       final String subject = nextSubject();
-      final AtomicBoolean handlerInvoked = new AtomicBoolean(false);
+      final var handlerInvoked = new AtomicBoolean(false);
       final AtomicReference<byte[]> request = new AtomicReference<>();
       final AtomicReference<Address> sender = new AtomicReference<>();
 
@@ -626,7 +657,7 @@ final class NettyMessagingServiceTest {
       final AtomicReference<String> handlerThreadName = new AtomicReference<>();
       final AtomicReference<String> completionThreadName = new AtomicReference<>();
 
-      final CountDownLatch latch = new CountDownLatch(1);
+      final var latch = new CountDownLatch(1);
 
       final BiFunction<Address, byte[], byte[]> handler =
           (ep, data) -> {

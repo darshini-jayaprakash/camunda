@@ -123,7 +123,7 @@ public class OpenSearchDocumentOperations extends OpenSearchRetryOperation {
     if (errorCause == null) {
       return "";
     }
-    final StringBuilder details = new StringBuilder();
+    final var details = new StringBuilder();
     details.append("type=").append(errorCause.type());
     if (errorCause.reason() != null) {
       details.append(", reason=").append(errorCause.reason());
@@ -358,8 +358,8 @@ public class OpenSearchDocumentOperations extends OpenSearchRetryOperation {
           && isAwsNotFoundException(osException)) {
         return Optional.empty();
       } else {
-        LOG.error(e.getMessage());
-        throw new OptimizeRuntimeException(e.getMessage());
+        LOG.error("Could not get document from OpenSearch", e);
+        throw new OptimizeRuntimeException("Could not get document from OpenSearch", e);
       }
     }
   }
@@ -387,7 +387,7 @@ public class OpenSearchDocumentOperations extends OpenSearchRetryOperation {
       final boolean refresh,
       final boolean failOnVersionConflicts,
       final String... indexes) {
-    final List<String> listIndexes = List.of(indexes);
+    final var listIndexes = List.of(indexes);
     final Refresh refreshPolicy = refresh ? Refresh.True : Refresh.False;
     final DeleteByQueryRequest.Builder requestBuilder =
         applyIndexPrefix(deleteByQueryRequestBuilder(listIndexes))
@@ -402,9 +402,8 @@ public class OpenSearchDocumentOperations extends OpenSearchRetryOperation {
     try {
       response = openSearchClient.deleteByQuery(request);
       if (failOnVersionConflicts && !response.failures().isEmpty()) {
-        final String message = "delete by query contained failures: " + response.failures();
-        LOG.error(message);
-        throw new OptimizeByQueryFailureException(message);
+        LOG.error("Delete by query contained failures: {}", response.failures());
+        throw new OptimizeByQueryFailureException("Delete by query contained failures");
       }
       status = response.deleted();
     } catch (final IOException e) {
@@ -457,9 +456,8 @@ public class OpenSearchDocumentOperations extends OpenSearchRetryOperation {
     try {
       response = openSearchClient.updateByQuery(request);
       if (failOnVersionConflicts && response.failures() != null && !response.failures().isEmpty()) {
-        final String message = "update by query contained failures: " + response.failures();
-        LOG.error(message);
-        throw new OptimizeByQueryFailureException(message);
+        LOG.error("Update by query contained failures: {}", response.failures());
+        throw new OptimizeByQueryFailureException("Update by query contained failures");
       }
       status = response.updated();
     } catch (final IOException e) {

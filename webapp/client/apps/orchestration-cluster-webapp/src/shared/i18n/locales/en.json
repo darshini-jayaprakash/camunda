@@ -2022,6 +2022,7 @@
 					"added": "Variable added",
 					"updated": "Variable updated",
 					"saveFailed": "Variable could not be saved",
+					"saveUnconfirmed": "Could not confirm the saved value. Refresh before trying again.",
 					"fetchFailed": "Variable could not be fetched",
 					"addVariable": "Add Variable",
 					"edit": "Edit variable {{name}}",
@@ -2043,6 +2044,8 @@
 						"emptyName": "Name has to be filled",
 						"invalidName": "Name is invalid",
 						"duplicateName": "Name should be unique",
+						"browserPrecision": "This browser cannot save this number without losing precision. Try a newer browser.",
+						"decimalPrecision": "Saving would round a number. Use fewer significant digits or enter whole numbers without a decimal point or exponent.",
 						"invalidValue": "Value has to be JSON",
 						"emptyValue": "Value has to be filled"
 					}
@@ -2338,9 +2341,8 @@
 				},
 				"variableHistory": {
 					"viewHistory": "View history of {{name}}",
-					"heading": "History of {{name}}",
+					"heading": "History of <code/>",
 					"back": "Back to variables",
-					"scope": "Scope",
 					"scopeGlobal": "Global",
 					"scopeLocal": "Local · {{element}}",
 					"currentValue": "Current value",
@@ -2348,13 +2350,12 @@
 					"columns": {
 						"element": "Element",
 						"actor": "Actor",
-						"operation": "Operation",
 						"value": "Value",
 						"time": "Time"
 					},
-					"count_one": "{{loaded}} of {{count}} change",
-					"count_other": "{{loaded}} of {{count}} changes",
-					"countLowerBound": "{{loaded}} of {{count}}+ changes",
+					"count_one": "{{count}} change",
+					"count_other": "{{count}} changes",
+					"countLowerBound": "{{count}}+ changes",
 					"filterByElement": "Show only changes at {{element}}",
 					"filteredBy": "Filtered by: {{element}}",
 					"removeElementFilter": "Remove filter: {{element}}",
@@ -2363,9 +2364,11 @@
 					"sortByTimeOldestFirst": "Sort by time, currently oldest first",
 					"actorTypes": {
 						"USER": "User",
-						"CLIENT": "Client",
-						"ENGINE": "Engine",
 						"UNKNOWN": "Unknown"
+					},
+					"actorTypeDescriptions": {
+						"CLIENT": "Client (job worker or integration)",
+						"ENGINE": "Engine (mapping or script)"
 					},
 					"agentActor": "AI agent · {{client}}",
 					"operations": {
@@ -2421,26 +2424,27 @@
 					"fullValueError": "Couldn't load the full historical value",
 					"fullValueForbidden": "You don't have permission to view the full historical value",
 					"forbidden": "You don't have permission to view the history of this variable",
-					"forbiddenInfo": "Contact your admin to request access.",
+					"forbiddenInfo": "Ask your admin for the Read process instance permission on {{process}}.",
 					"expandRow": "Expand change",
 					"collapseRow": "Collapse change",
 					"previousValue": "Previous value",
+					"previousRecordedValue": "Previous recorded value",
 					"newValue": "New value",
 					"initialValue": "Initial value",
-					"notRecorded": "Not recorded",
+					"previousValueNotRecorded": "Previous value not recorded",
+					"copyPreviousValue": "Copy previous value",
+					"copyNewValue": "Copy new value",
+					"copyInitialValue": "Copy initial value",
 					"openFullDiff": "Open full diff",
+					"openFullValue": "Open full value",
 					"fullDiffTitle": "Change of {{name}} by {{actor}} at {{time}}",
 					"close": "Close",
 					"loadingChange": "Loading change",
 					"entryError": "Couldn't load this change",
 					"entryForbidden": "You don't have permission to view this change",
-					"operationTypes": {
-						"CREATE": "Created",
-						"UPDATE": "Updated"
-					},
 					"meta": {
-						"changeType": "Change type",
-						"elementInstanceKey": "Element instance key"
+						"elementInstanceKey": "Element instance key",
+						"operation": "Operation"
 					}
 				}
 			},
@@ -2497,7 +2501,8 @@
 					"viewBatchOperation": "View batch operation {{key}}",
 					"viewProcessInstance": "View process instance {{key}}",
 					"viewDecisionInstance": "View decision instance {{key}}",
-					"viewUserTask": "View user task {{key}}"
+					"viewUserTask": "View user task {{key}}",
+					"viewHistory": "View history"
 				},
 				"details": {
 					"batchOperationType": "Batch operation type",

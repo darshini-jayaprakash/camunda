@@ -25,6 +25,7 @@ import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
 plugins {
   id("buildlogic.server-conventions")
   id("buildlogic.container-test-conventions")
+  id("buildlogic.integration-test-conventions")
   distribution
   id("buildlogic.distribution-dependency-report-conventions")
   alias(libs.plugins.spring.boot)
@@ -470,6 +471,7 @@ dependencies {
   implementation(project(":camunda-secret-store-gcp"))
   implementation(project(":camunda-secret-store-env"))
   implementation(project(":camunda-secret-store-azure"))
+  implementation(project(":camunda-secret-store-hashicorp-vault"))
   implementation(project(":zeebe-rebalance"))
   implementation(project(":zeebe-restore"))
   implementation(libs.org.slf4j.slf4j.api)

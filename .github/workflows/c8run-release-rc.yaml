@@ -122,7 +122,7 @@ jobs:
       - name: Generate distro CI app token
         id: distro-token
         if: steps.detect.outputs.compose_tag != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ steps.distro-secrets.outputs.GH_APP_ID_DISTRO_CI }}
           private-key: ${{ steps.distro-secrets.outputs.GH_APP_PRIVATE_KEY_DISTRO_CI }}
@@ -646,7 +646,7 @@ jobs:
     steps:
       - name: Generate GitHub token
         id: github-token
-        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@aef3af41691099a4578ee503384d003eb1a1fa46 # main
         with:
           github-app-id-vault-key: MONOREPO_DEVOPS_AUTOMATION_APP_ID
           github-app-id-vault-path: secret/data/products/camunda/ci/monorepo-devops-automation

@@ -18,8 +18,12 @@ jobs:
   # approve pull requests, and that job runs no code from the PR head.
   validate:
     # Only run for PRs from release branches created by the monorepo release process,
-    # which opens them as the monorepo-release GitHub App
-    if: startsWith(github.head_ref, 'release-') && github.event.pull_request.user.login == 'monorepo-release[bot]'
+    # which opens them as the monorepo-release GitHub App. Never for dry-run branches.
+    if: >-
+      startsWith(github.head_ref, 'release-')
+      && !contains(github.head_ref, 'dryrun')
+      && !contains(github.head_ref, 'dry-run')
+      && github.event.pull_request.user.login == 'monorepo-release[bot]'
     name: Validate release merge-back
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -48,8 +52,9 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
         run: |
-          # Ensure release-X.Y.Z targets stable/X.Y (prevents wrong stable branch)
-          if [[ "$HEAD_REF" =~ ^release-([0-9]+)\.([0-9]+)\. ]]; then
+          # Ensure release-X.Y.Z(-alphaN) targets stable/X.Y (prevents wrong stable branch).
+          # Full match: any other suffix (for example -dryrun) is rejected.
+          if [[ "$HEAD_REF" =~ ^release-([0-9]+)\.([0-9]+)\.([0-9]+)(-alpha[0-9]+)?$ ]]; then
             EXPECTED_BASE="stable/${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
             if [[ "$BASE_REF" != "$EXPECTED_BASE" ]]; then
               echo "❌ Branch mismatch: $HEAD_REF should target $EXPECTED_BASE, not $BASE_REF"
@@ -170,7 +175,7 @@ jobs:
           fi
       - name: Wait for required checks
         id: wait_checks
-        uses: camunda/infra-global-github-actions/wait-for-required-checks@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+        uses: camunda/infra-global-github-actions/wait-for-required-checks@aef3af41691099a4578ee503384d003eb1a1fa46 # main
         with:
           repository_owner: ${{ github.event.repository.owner.login }}
           repository_name: ${{ github.event.repository.name }}
@@ -243,7 +248,7 @@ jobs:
       - name: Generate GitHub token
         id: github-token
         if: needs.approve.result == 'success'
-        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@21e0a6167d8da9a1da3d5e186e345c89b638ea3d # generate-github-app-token-from-vault-secrets-2.0.0
+        uses: camunda/infra-global-github-actions/generate-github-app-token-from-vault-secrets@00818ae9b5eac1a6937144ae568add6f59dd1c28 # generate-github-app-token-from-vault-secrets-2.0.1
         with:
           github-app-id-vault-key: MONOREPO_RELEASE_APP_ID
           github-app-id-vault-path: secret/data/products/camunda/ci/camunda
@@ -274,7 +279,7 @@ jobs:
       - name: Monitor merge queue status
         id: monitor_merge
         if: needs.approve.result == 'success'
-        uses: camunda/infra-global-github-actions/ensure-pr-passes-merge-queue@d54c4bb50dbcbf50e5ba177db504b8b97ce20a8d # main
+        uses: camunda/infra-global-github-actions/ensure-pr-passes-merge-queue@aef3af41691099a4578ee503384d003eb1a1fa46 # main
         with:
           pr-number: ${{ github.event.pull_request.number }}
           timeout-minutes: ${{ env.MERGE_QUEUE_TIMEOUT_MINUTES }}

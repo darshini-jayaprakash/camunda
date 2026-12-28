@@ -6,10 +6,9 @@
  * except in compliance with the Camunda License 1.0.
  */
 
-import {Fragment, useId, useRef} from 'react';
+import {Fragment, useId, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
-	InlineNotification,
 	Table,
 	TableBody,
 	TableCell,
@@ -25,12 +24,11 @@ import type {BusinessObjects} from 'bpmn-js/lib/NavigatedViewer';
 import {InfiniteScroller} from '#/operate/shared/InfiniteScroller/InfiniteScroller';
 import {formatTimestamp} from '#/operate/shared/utils/formatTimestamp';
 import {getVariableHistoryActor} from './getVariableHistoryActor';
-import {getVariableOperationLabel} from './getVariableOperationLabel';
 import {useVariableHistoryViewState} from './useVariableHistoryViewState';
 import {VariableHistoryEntryDetails} from './VariableHistoryEntryDetails';
 import {getVariableHistoryElementId} from './getVariableHistoryElementId';
 import {VariableHistoryElement} from './VariableHistoryElement';
-import {GapMarker, ScrollContainer, SecondaryLine, TwoLines, ValueCellPreview} from './variableHistory.styled';
+import {ActorLines, ScrollContainer, SecondaryLine, TwoLines, ValueCellPreview} from './variableHistory.styled';
 
 type Props = {
 	variableKey: string;
@@ -42,7 +40,9 @@ type Props = {
 	hasElementFilter: boolean;
 	sortLabel: string;
 	businessObjects?: BusinessObjects;
-	gapReason: string | null;
+	gapNoticeId?: string;
+	previousValueLabel: string;
+	forbiddenInfo: string;
 	resolveElementName: (elementId: string) => string;
 	onSort: () => void;
 	onVerticalScrollEndReach: () => void;
@@ -58,7 +58,9 @@ const VariableHistoryTable: React.FC<Props> = ({
 	hasElementFilter,
 	sortLabel,
 	businessObjects,
-	gapReason,
+	gapNoticeId,
+	previousValueLabel,
+	forbiddenInfo,
 	resolveElementName,
 	onSort,
 	onVerticalScrollEndReach,
@@ -66,31 +68,20 @@ const VariableHistoryTable: React.FC<Props> = ({
 	const {t} = useTranslation();
 	const scrollableContainerRef = useRef<HTMLDivElement | null>(null);
 	const expandHeaderId = useId();
+	const [userExpandedRowKey, setUserExpandedRowKey] = useState<string | null>(null);
 	const {expandedRowKeys, setRowExpanded, saveScrollTop} = useVariableHistoryViewState({
 		variableKey,
 		listKey: order,
 		scrollContainerRef: scrollableContainerRef,
 	});
-	const gapMarker =
-		gapReason === null ? null : (
-			<GapMarker>
-				<InlineNotification
-					kind="info"
-					lowContrast
-					hideCloseButton
-					title={t('operate.processInstance.variableHistory.gapHeading')}
-					subtitle={gapReason}
-				/>
-			</GapMarker>
-		);
 
 	return (
 		<ScrollContainer ref={scrollableContainerRef} onScroll={(event) => saveScrollTop(event.currentTarget.scrollTop)}>
-			{order === 'ASC' && gapMarker}
 			<TableContainer>
 				<Table
 					size="sm"
 					isSortable
+					aria-describedby={gapNoticeId}
 					aria-label={t('operate.processInstance.variableHistory.list', {name: variableName})}
 				>
 					<TableHead>
@@ -100,7 +91,6 @@ const VariableHistoryTable: React.FC<Props> = ({
 							</TableHeader>
 							<TableHeader>{t('operate.processInstance.variableHistory.columns.element')}</TableHeader>
 							<TableHeader>{t('operate.processInstance.variableHistory.columns.actor')}</TableHeader>
-							<TableHeader>{t('operate.processInstance.variableHistory.columns.operation')}</TableHeader>
 							<TableHeader>{t('operate.processInstance.variableHistory.columns.value')}</TableHeader>
 							<TableHeader isSortable isSortHeader sortDirection={order} aria-label={sortLabel} onClick={onSort}>
 								{t('operate.processInstance.variableHistory.columns.time')}
@@ -127,7 +117,10 @@ const VariableHistoryTable: React.FC<Props> = ({
 										<TableExpandRow
 											expandHeader={expandHeaderId}
 											isExpanded={isExpanded}
-											onExpand={() => setRowExpanded(item.variableHistoryItemKey, !isExpanded)}
+											onExpand={() => {
+												setUserExpandedRowKey(isExpanded ? null : item.variableHistoryItemKey);
+												setRowExpanded(item.variableHistoryItemKey, !isExpanded);
+											}}
 											aria-controls={isExpanded ? detailId : undefined}
 											aria-label={expandLabel}
 											expandIconDescription={expandLabel}
@@ -140,12 +133,11 @@ const VariableHistoryTable: React.FC<Props> = ({
 												/>
 											</TableCell>
 											<TableCell>
-												<TwoLines>
+												<ActorLines>
 													<span>{actor.name}</span>
 													{actor.typeLabel !== actor.name && <SecondaryLine>{actor.typeLabel}</SecondaryLine>}
-												</TwoLines>
+												</ActorLines>
 											</TableCell>
-											<TableCell>{getVariableOperationLabel(t, item.variableOperationType)}</TableCell>
 											<TableCell>
 												<ValueCellPreview>{item.value}</ValueCellPreview>
 											</TableCell>
@@ -157,7 +149,7 @@ const VariableHistoryTable: React.FC<Props> = ({
 											</TableCell>
 										</TableExpandRow>
 										{isExpanded && (
-											<TableExpandedRow id={detailId} colSpan={6}>
+											<TableExpandedRow id={detailId} colSpan={5}>
 												<VariableHistoryEntryDetails
 													item={item}
 													items={items}
@@ -165,6 +157,9 @@ const VariableHistoryTable: React.FC<Props> = ({
 													nextPageCursor={nextPageCursor}
 													isPlaceholderData={isPlaceholderData}
 													hasElementFilter={hasElementFilter}
+													previousValueLabel={previousValueLabel}
+													forbiddenInfo={forbiddenInfo}
+													shouldScrollIntoView={userExpandedRowKey === item.variableHistoryItemKey}
 													resolveElementName={resolveElementName}
 												/>
 											</TableExpandedRow>
@@ -176,7 +171,6 @@ const VariableHistoryTable: React.FC<Props> = ({
 					</InfiniteScroller>
 				</Table>
 			</TableContainer>
-			{order === 'DESC' && gapMarker}
 		</ScrollContainer>
 	);
 };

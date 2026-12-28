@@ -83,6 +83,7 @@ import io.camunda.zeebe.engine.processing.message.command.SubscriptionCommandSen
 import io.camunda.zeebe.engine.processing.metrics.job.JobMetricsProcessors;
 import io.camunda.zeebe.engine.processing.metrics.usage.UsageMetricsProcessors;
 import io.camunda.zeebe.engine.processing.policy.PolicyUpdateProcessors;
+import io.camunda.zeebe.engine.processing.policy.hub.PolicyChangeSetHandler;
 import io.camunda.zeebe.engine.processing.probe.ProbeBehavior;
 import io.camunda.zeebe.engine.processing.probe.ProbeProcessors;
 import io.camunda.zeebe.engine.processing.processdefinition.ProcessDefinitionSuspensionResumeProcessor;
@@ -178,7 +179,7 @@ public final class EngineProcessors {
 
     final StorageOrdinalProvider storageOrdinalProvider = getStorageOrdinalProvider(config);
 
-    final DueDateTimerCheckScheduler timerChecker =
+    final var timerChecker =
         new DueDateTimerCheckScheduler(
             scheduledTaskStateFactory.get().getTimerState(), featureFlags, clock);
 
@@ -191,7 +192,7 @@ public final class EngineProcessors {
         new DistributionMetrics(typedRecordProcessorContext.getMeterRegistry());
     final var batchOperationMetrics =
         new BatchOperationMetrics(typedRecordProcessorContext.getMeterRegistry(), partitionId);
-    final ExpressionLanguageMetricsImpl expressionLanguageMetrics =
+    final var expressionLanguageMetrics =
         new ExpressionLanguageMetricsImpl(typedRecordProcessorContext.getMeterRegistry());
     final var incidentMetrics = new IncidentMetrics(typedRecordProcessorContext.getMeterRegistry());
     final var processDefinitionMetrics =
@@ -292,8 +293,7 @@ public final class EngineProcessors {
             new MicrometerAuthorizationCheckLatencyRecorder(
                 typedRecordProcessorContext.getMeterRegistry()));
     final AuthorizationCheckPort authzService = ports.checkPort();
-    final LazyTokenClaimsConverter claimsConverter =
-        (LazyTokenClaimsConverter) ports.claimsResolver();
+    final var claimsConverter = (LazyTokenClaimsConverter) ports.claimsResolver();
     final var cslCheck = new CslAuthorizationCheck(authzService, claimsConverter, securityConfig);
     final var tenantCheck = new CslTenantCheck(claimsConverter, securityConfig);
 
@@ -548,7 +548,12 @@ public final class EngineProcessors {
 
     PolicyUpdateProcessors.addPolicyUpdateProcessors(
         typedRecordProcessors, processingState, keyGenerator, writers, commandDistributionBehavior);
-    HubProcessors.addHubProcessors(typedRecordProcessors, hubFanoutFactory, config);
+    HubProcessors.addHubProcessors(
+        typedRecordProcessors,
+        scheduledTaskStateFactory,
+        PolicyChangeSetHandler::create,
+        hubFanoutFactory,
+        config);
 
     addResourceFetchProcessors(
         typedRecordProcessors, writers, processingState, permissionsBehavior, tenantCheck, config);
@@ -870,7 +875,7 @@ public final class EngineProcessors {
     typedRecordProcessors.withListener(deploymentRedistributor);
 
     // on other partitions DISTRIBUTE command is received and processed
-    final DeploymentDistributeProcessor deploymentDistributeProcessor =
+    final var deploymentDistributeProcessor =
         new DeploymentDistributeProcessor(
             processingState, deploymentDistributionCommandSender, writers, keyGenerator);
     typedRecordProcessors.onCommand(
@@ -951,7 +956,7 @@ public final class EngineProcessors {
       final StorageOrdinalProvider storageOrdinalProvider,
       final CslAuthorizationCheck cslCheck) {
 
-    final DecisionEvaluationEvaluateProcessor decisionEvaluationEvaluateProcessor =
+    final var decisionEvaluationEvaluateProcessor =
         new DecisionEvaluationEvaluateProcessor(
             decisionBehavior,
             processingState.getKeyGenerator(),

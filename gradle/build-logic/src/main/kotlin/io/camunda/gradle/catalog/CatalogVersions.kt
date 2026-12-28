@@ -8,6 +8,7 @@ internal fun VersionCatalogBuilder.catalogVersions(
   optimizePomVersion: (String) -> String,
   starterPomVersion: (String) -> String,
   langchain4jVersion: String,
+  cptConnectorsDockerImageVersion: String,
 ) {
   // Versions when not coming from pomVersion have a comment explaining
   // where it's coming from in the maven build.
@@ -29,6 +30,8 @@ internal fun VersionCatalogBuilder.catalogVersions(
   version("caffeine", pomVersion("version.caffeine"))
   version("cel", pomVersion("version.cel"))
   version("camunda", pomVersion("version.camunda"))
+  // from testing/camunda-process-test-java/pom.xml, pinned there on stable branches
+  version("camunda-process-test-connectors-docker-image", cptConnectorsDockerImageVersion)
   version("classgraph", pomVersion("version.classgraph"))
   version(
     "co-elastic-clients-elasticsearch-java",
@@ -39,6 +42,7 @@ internal fun VersionCatalogBuilder.catalogVersions(
     optimizePomVersion("version.elasticsearch-java-client"),
   )
   version("azure-sdk", pomVersion("version.azure-sdk"))
+  version("vault-java-driver", pomVersion("version.vault-java-driver"))
   version("com-cronutils-cron-utils", pomVersion("version.cron-utils"))
   version("com-esotericsoftware-kryo", pomVersion("version.kryo"))
   version("com-esotericsoftware-minlog", pomVersion("version.minlog"))

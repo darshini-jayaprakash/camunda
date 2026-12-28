@@ -26,7 +26,9 @@ import io.camunda.optimize.dto.optimize.query.report.single.ReportDataDefinition
 import io.camunda.optimize.dto.optimize.query.report.single.ViewProperty;
 import io.camunda.optimize.dto.optimize.query.report.single.process.ProcessReportDataDto;
 import io.camunda.optimize.dto.optimize.query.report.single.process.SingleProcessReportDefinitionRequestDto;
+import io.camunda.optimize.dto.optimize.query.report.single.process.distributed.AgentModelDistributedByDto;
 import io.camunda.optimize.dto.optimize.query.report.single.process.filter.util.ProcessFilterBuilder;
+import io.camunda.optimize.dto.optimize.query.report.single.process.group.AgentModelGroupByDto;
 import io.camunda.optimize.dto.optimize.query.report.single.process.view.ProcessViewDto;
 import io.camunda.optimize.dto.optimize.query.report.single.process.view.ProcessViewEntity;
 import io.camunda.optimize.rest.AgenticPhase2Guard;
@@ -129,6 +131,23 @@ class ReportEvaluationHandlerTest {
         .hasMessageContaining("agentRun");
   }
 
+  @Test
+  void shouldRejectAgentModelGroupByAndSplitOutsideAgentInsightsReport() {
+    // given
+    configurationService.getAgenticPhase2Configuration().setEnabled(true);
+    final var reportData = new ProcessReportDataDto();
+    reportData.setView(
+        new ProcessViewDto(ProcessViewEntity.PROCESS_INSTANCE, ViewProperty.FREQUENCY));
+    reportData.setGroupBy(new AgentModelGroupByDto());
+    reportData.setDistributedBy(new AgentModelDistributedByDto());
+
+    // when / then
+    assertThatThrownBy(() -> underTest.evaluateReport(evaluationWithoutSelection(reportData)))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("the agentModel group-by")
+        .hasMessageContaining("the agentModel split");
+  }
+
   @ParameterizedTest(name = "{0} export")
   @MethodSource("exports")
   void shouldRejectExportOfAgentInsightsReport(
@@ -137,7 +156,7 @@ class ReportEvaluationHandlerTest {
     configurationService.getAgenticPhase2Configuration().setEnabled(true);
     final ProcessReportDataDto reportData = agentRunReportData();
     reportData.setAgentInsightsReport(true);
-    final ReportEvaluationInfo evaluation =
+    final var evaluation =
         ReportEvaluationInfo.builder(new SingleProcessReportDefinitionRequestDto(reportData))
             .userId(USER_ID)
             .isCsvExport(csvExport)
@@ -158,7 +177,7 @@ class ReportEvaluationHandlerTest {
     configurationService.getAgenticPhase2Configuration().setEnabled(true);
     final ProcessReportDataDto reportData = agentRunReportData();
     reportData.setAgentInsightsReport(true);
-    final ReportEvaluationInfo evaluation =
+    final var evaluation =
         ReportEvaluationInfo.builder(new SingleProcessReportDefinitionRequestDto(reportData))
             .userId(USER_ID)
             .additionalFilters(
@@ -369,7 +388,7 @@ class ReportEvaluationHandlerTest {
   // Only business value and agentic reports honour a process selection (L1); management reports
   // always evaluate over every authorized definition.
   private static Stream<Arguments> processScopedSystemReports() {
-    final ProcessReportDataDto agentic = new ProcessReportDataDto();
+    final var agentic = new ProcessReportDataDto();
     agentic.setAgenticControlReport(true);
     return Stream.of(
         Arguments.of("business value report", businessValueReportData()),
@@ -377,9 +396,9 @@ class ReportEvaluationHandlerTest {
   }
 
   private static Stream<Arguments> seededSystemReports() {
-    final ProcessReportDataDto agentic = new ProcessReportDataDto();
+    final var agentic = new ProcessReportDataDto();
     agentic.setAgenticControlReport(true);
-    final ProcessReportDataDto management = new ProcessReportDataDto();
+    final var management = new ProcessReportDataDto();
     management.setManagementReport(true);
     return Stream.of(
         Arguments.of("business value report", businessValueReportData()),
@@ -392,7 +411,7 @@ class ReportEvaluationHandlerTest {
   }
 
   private static ProcessReportDataDto agentRunReportData() {
-    final ProcessReportDataDto reportData = new ProcessReportDataDto();
+    final var reportData = new ProcessReportDataDto();
     reportData.setView(new ProcessViewDto(ProcessViewEntity.AGENT_RUN, ViewProperty.TOTAL_TOKENS));
     return reportData;
   }
@@ -405,15 +424,14 @@ class ReportEvaluationHandlerTest {
   }
 
   private static ProcessReportDataDto businessValueReportData() {
-    final ProcessReportDataDto reportData = new ProcessReportDataDto();
+    final var reportData = new ProcessReportDataDto();
     reportData.setBusinessValueReport(true);
     return reportData;
   }
 
   private static ReportEvaluationInfo evaluationSelecting(
       final ProcessReportDataDto reportData, final String... processKeys) {
-    final AdditionalProcessReportEvaluationFilterDto filters =
-        new AdditionalProcessReportEvaluationFilterDto(List.of());
+    final var filters = new AdditionalProcessReportEvaluationFilterDto(List.of());
     filters.setDefinitions(Arrays.stream(processKeys).map(ReportDataDefinitionDto::new).toList());
     return ReportEvaluationInfo.builder(new SingleProcessReportDefinitionRequestDto(reportData))
         .userId(USER_ID)

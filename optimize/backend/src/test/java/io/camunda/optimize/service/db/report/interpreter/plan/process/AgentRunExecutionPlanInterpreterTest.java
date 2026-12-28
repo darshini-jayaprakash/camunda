@@ -32,6 +32,7 @@ import io.camunda.optimize.dto.optimize.query.report.single.filter.data.date.Dat
 import io.camunda.optimize.dto.optimize.query.report.single.process.ProcessReportDataDto;
 import io.camunda.optimize.dto.optimize.query.report.single.process.filter.ProcessFilterDto;
 import io.camunda.optimize.dto.optimize.query.report.single.process.filter.util.ProcessFilterBuilder;
+import io.camunda.optimize.service.db.reader.AgentDefinitionReader;
 import io.camunda.optimize.service.db.report.ExecutionContext;
 import io.camunda.optimize.service.db.report.MinMaxStatDto;
 import io.camunda.optimize.service.db.report.plan.process.ProcessExecutionPlan;
@@ -42,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class AgentRunExecutionPlanInterpreterTest {
@@ -118,7 +120,7 @@ class AgentRunExecutionPlanInterpreterTest {
   @Test
   void shouldReadAgentDefinitionsOnTheTenantsOfEachReportDefinition() {
     // given two versions of one process on different tenants, and a process on a null tenant
-    final ProcessReportDataDto reportData = new ProcessReportDataDto();
+    final var reportData = new ProcessReportDataDto();
     reportData.setDefinitions(
         List.of(
             definition("process-a", "tenant-1"),
@@ -128,10 +130,11 @@ class AgentRunExecutionPlanInterpreterTest {
 
     // when
     AgentRunExecutionPlanInterpreter.definedAgentIdsByTenant(
-        tenantIdsByKey -> {
-          requests.add(tenantIdsByKey);
-          return List.of();
-        },
+        reader(
+            tenantIdsByKey -> {
+              requests.add(tenantIdsByKey);
+              return List.of();
+            }),
         reportData);
 
     // then
@@ -149,18 +152,19 @@ class AgentRunExecutionPlanInterpreterTest {
   @Test
   void shouldGroupDefinedAgentIdsByTenant() {
     // given
-    final ProcessReportDataDto reportData = new ProcessReportDataDto();
+    final var reportData = new ProcessReportDataDto();
     reportData.setDefinitions(List.of(definition("process-a", "tenant-1", "tenant-2")));
 
     // when
     final Map<String, Set<String>> agentIdsByTenant =
         AgentRunExecutionPlanInterpreter.definedAgentIdsByTenant(
-            tenantIdsByKey ->
-                List.of(
-                    agentDefinition("process-a:agent-1", "tenant-1"),
-                    agentDefinition("process-a:agent-2", "tenant-1"),
-                    agentDefinition("process-a:agent-1", "tenant-2"),
-                    agentDefinition("process-a:agent-3", null)),
+            reader(
+                tenantIdsByKey ->
+                    List.of(
+                        agentDefinition("process-a:agent-1", "tenant-1"),
+                        agentDefinition("process-a:agent-2", "tenant-1"),
+                        agentDefinition("process-a:agent-1", "tenant-2"),
+                        agentDefinition("process-a:agent-3", null))),
             reportData);
 
     // then
@@ -174,16 +178,17 @@ class AgentRunExecutionPlanInterpreterTest {
   @Test
   void shouldFindNoDefinedAgentsWhenTheReportHasNoDefinitions() {
     // given
-    final ProcessReportDataDto reportData = new ProcessReportDataDto();
+    final var reportData = new ProcessReportDataDto();
     reportData.setDefinitions(List.of());
 
     // when
     final Map<String, Set<String>> agentIdsByTenant =
         AgentRunExecutionPlanInterpreter.definedAgentIdsByTenant(
-            tenantIdsByKey -> {
-              assertThat(tenantIdsByKey).isEmpty();
-              return List.of();
-            },
+            reader(
+                tenantIdsByKey -> {
+                  assertThat(tenantIdsByKey).isEmpty();
+                  return List.of();
+                }),
             reportData);
 
     // then
@@ -191,21 +196,38 @@ class AgentRunExecutionPlanInterpreterTest {
   }
 
   private static ReportDataDefinitionDto definition(final String key, final String... tenantIds) {
-    final ReportDataDefinitionDto definition = new ReportDataDefinitionDto(key);
+    final var definition = new ReportDataDefinitionDto(key);
     definition.setTenantIds(Arrays.asList(tenantIds));
     return definition;
   }
 
   private static AgentDefinitionDto agentDefinition(final String agentId, final String tenantId) {
-    final AgentDefinitionDto agentDefinition = new AgentDefinitionDto();
+    final var agentDefinition = new AgentDefinitionDto();
     agentDefinition.setAgentId(agentId);
     agentDefinition.setTenantId(tenantId);
     return agentDefinition;
   }
 
   private static ProcessReportDataDto reportWithFilters(final List<ProcessFilterDto<?>> filters) {
-    final ProcessReportDataDto reportData = new ProcessReportDataDto();
+    final var reportData = new ProcessReportDataDto();
     reportData.setFilter(filters);
     return reportData;
+  }
+
+  private static AgentDefinitionReader reader(
+      final Function<Map<String, Set<String>>, List<AgentDefinitionDto>> agentDefinitions) {
+    return new AgentDefinitionReader() {
+      @Override
+      public List<AgentDefinitionDto> getAgentDefinitions(
+          final Map<String, Set<String>> tenantIdsByProcessDefinitionKey) {
+        return agentDefinitions.apply(tenantIdsByProcessDefinitionKey);
+      }
+
+      @Override
+      public Set<String> getProcessDefinitionKeysWithAgents(
+          final Map<String, Set<String>> tenantIdsByProcessDefinitionKey) {
+        throw new UnsupportedOperationException();
+      }
+    };
   }
 }

@@ -2013,6 +2013,7 @@
 					"added": "Variable ajoutée",
 					"updated": "Variable mise à jour",
 					"saveFailed": "La variable n’a pas pu être enregistrée",
+					"saveUnconfirmed": "Impossible de confirmer la valeur enregistrée. Actualisez la page avant de réessayer.",
 					"fetchFailed": "La variable n’a pas pu être récupérée",
 					"addVariable": "Ajouter une variable",
 					"edit": "Modifier la variable {{name}}",
@@ -2034,6 +2035,8 @@
 						"emptyName": "Le nom doit être renseigné",
 						"invalidName": "Le nom n’est pas valide",
 						"duplicateName": "Le nom doit être unique",
+						"browserPrecision": "Ce navigateur ne peut pas enregistrer ce nombre sans perte de précision. Essayez un navigateur plus récent.",
+						"decimalPrecision": "Un nombre serait arrondi lors de l’enregistrement. Utilisez moins de chiffres significatifs ou saisissez les nombres entiers sans point décimal ni exposant.",
 						"invalidValue": "La valeur doit être au format JSON",
 						"emptyValue": "La valeur doit être renseignée"
 					}
@@ -2329,9 +2332,8 @@
 				},
 				"variableHistory": {
 					"viewHistory": "Afficher l'historique de {{name}}",
-					"heading": "Historique de {{name}}",
+					"heading": "Historique de <code/>",
 					"back": "Retour aux variables",
-					"scope": "Portée",
 					"scopeGlobal": "Globale",
 					"scopeLocal": "Locale · {{element}}",
 					"currentValue": "Valeur actuelle",
@@ -2339,13 +2341,12 @@
 					"columns": {
 						"element": "Élément",
 						"actor": "Acteur",
-						"operation": "Opération",
 						"value": "Valeur",
 						"time": "Heure"
 					},
-					"count_one": "{{loaded}} sur {{count}} modification",
-					"count_other": "{{loaded}} sur {{count}} modifications",
-					"countLowerBound": "{{loaded}} sur {{count}}+ modifications",
+					"count_one": "{{count}} modification",
+					"count_other": "{{count}} modifications",
+					"countLowerBound": "{{count}}+ modifications",
 					"filterByElement": "Afficher uniquement les modifications dans {{element}}",
 					"filteredBy": "Filtré par : {{element}}",
 					"removeElementFilter": "Supprimer le filtre : {{element}}",
@@ -2354,9 +2355,11 @@
 					"sortByTimeOldestFirst": "Trier par heure, actuellement les plus anciennes d'abord",
 					"actorTypes": {
 						"USER": "Utilisateur",
-						"CLIENT": "Client",
-						"ENGINE": "Moteur",
 						"UNKNOWN": "Inconnu"
+					},
+					"actorTypeDescriptions": {
+						"CLIENT": "Client (job worker ou intégration)",
+						"ENGINE": "Moteur (mappage ou script)"
 					},
 					"agentActor": "Agent IA · {{client}}",
 					"operations": {
@@ -2412,26 +2415,27 @@
 					"fullValueError": "Nous n'avons pas pu charger la valeur historique complète",
 					"fullValueForbidden": "Vous n'avez pas la permission de consulter la valeur historique complète",
 					"forbidden": "Vous n'avez pas l'autorisation d'afficher l'historique de cette variable",
-					"forbiddenInfo": "Contactez votre administrateur pour demander l'accès.",
+					"forbiddenInfo": "Demandez à votre administrateur l'autorisation « Lire l'instance de processus » sur {{process}}.",
 					"expandRow": "Développer la modification",
 					"collapseRow": "Réduire la modification",
 					"previousValue": "Valeur précédente",
+					"previousRecordedValue": "Valeur enregistrée précédente",
 					"newValue": "Nouvelle valeur",
 					"initialValue": "Valeur initiale",
-					"notRecorded": "Non enregistrée",
+					"previousValueNotRecorded": "Valeur précédente non enregistrée",
+					"copyPreviousValue": "Copier la valeur précédente",
+					"copyNewValue": "Copier la nouvelle valeur",
+					"copyInitialValue": "Copier la valeur initiale",
 					"openFullDiff": "Ouvrir la comparaison complète",
+					"openFullValue": "Ouvrir la valeur complète",
 					"fullDiffTitle": "Modification de {{name}} par {{actor}} le {{time}}",
 					"close": "Fermer",
 					"loadingChange": "Chargement de la modification",
 					"entryError": "Nous n'avons pas pu charger cette modification",
 					"entryForbidden": "Vous n'avez pas l'autorisation d'afficher cette modification",
-					"operationTypes": {
-						"CREATE": "Créée",
-						"UPDATE": "Mise à jour"
-					},
 					"meta": {
-						"changeType": "Type de modification",
-						"elementInstanceKey": "Clé d'instance d'élément"
+						"elementInstanceKey": "Clé d'instance d'élément",
+						"operation": "Opération"
 					}
 				}
 			},
@@ -2488,7 +2492,8 @@
 					"viewBatchOperation": "Afficher l'opération de lot {{key}}",
 					"viewProcessInstance": "Afficher l'instance de processus {{key}}",
 					"viewDecisionInstance": "Afficher l'instance de décision {{key}}",
-					"viewUserTask": "Afficher la tâche utilisateur {{key}}"
+					"viewUserTask": "Afficher la tâche utilisateur {{key}}",
+					"viewHistory": "Afficher l'historique"
 				},
 				"details": {
 					"batchOperationType": "Type d'opération de lot",

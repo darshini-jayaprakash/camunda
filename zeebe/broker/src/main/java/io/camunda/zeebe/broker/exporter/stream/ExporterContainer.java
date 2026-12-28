@@ -16,6 +16,7 @@ import io.camunda.zeebe.exporter.api.Exporter;
 import io.camunda.zeebe.exporter.api.ExporterException;
 import io.camunda.zeebe.exporter.api.context.Context;
 import io.camunda.zeebe.exporter.api.context.Controller;
+import io.camunda.zeebe.exporter.api.context.ScheduledExecutorFactory;
 import io.camunda.zeebe.exporter.api.context.ScheduledTask;
 import io.camunda.zeebe.protocol.impl.record.RecordMetadata;
 import io.camunda.zeebe.protocol.record.Record;
@@ -29,6 +30,7 @@ import java.time.Duration;
 import java.time.InstantSource;
 import java.util.Optional;
 import org.agrona.DirectBuffer;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 @SuppressWarnings("java:S112") // allow generic exception when calling Exporter#configure
@@ -40,8 +42,14 @@ final class ExporterContainer implements Controller {
   private static final String SKIP_POSITION_UPDATE_ERROR_MESSAGE =
       "Failed to update exporter position when skipping filtered record, can be skipped, but may indicate an issue if it occurs often";
 
-  private final ExporterContext context;
-  private final Exporter exporter;
+  private final PartitionId partitionId;
+  private final String clusterId;
+  private final String licenseKey;
+  private final MeterRegistry meterRegistry;
+  private final InstantSource clock;
+  private final ScheduledExecutorFactory scheduledExecutorFactory;
+  private ExporterContext context;
+  private Exporter exporter;
   private long position;
 
   private ExporterPhase phase = ExporterPhase.EXPORTING;
@@ -54,9 +62,13 @@ final class ExporterContainer implements Controller {
   private ActorControl actor;
   private final ExporterInitializationInfo initializationInfo;
   private final ExporterReplayControl replayControl;
-  private boolean replayAcceptedOnReopen;
+  private boolean replayAccepted;
   private boolean reopenPending;
   private boolean removed;
+  private boolean closed;
+  private TargetState targetState = TargetState.CONFIGURED;
+  private @Nullable PendingRestart pendingRestart;
+  private long closes;
 
   ExporterContainer(
       final ExporterDescriptor descriptor,
@@ -66,20 +78,30 @@ final class ExporterContainer implements Controller {
       final ExporterInitializationInfo initializationInfo,
       final MeterRegistry meterRegistry,
       final InstantSource clock,
+      final ScheduledExecutorFactory scheduledExecutorFactory,
       final ExporterReplayControl replayControl) {
     this.initializationInfo = initializationInfo;
     this.replayControl = replayControl;
-    context =
-        new ExporterContext(
-            Loggers.getExporterLogger(descriptor.getId()),
-            descriptor.getConfiguration(),
-            partitionId,
-            clusterId,
-            licenseKey,
-            meterRegistry,
-            clock);
-
+    this.partitionId = partitionId;
+    this.clusterId = clusterId;
+    this.licenseKey = licenseKey;
+    this.meterRegistry = meterRegistry;
+    this.clock = clock;
+    this.scheduledExecutorFactory = scheduledExecutorFactory;
+    context = newContext(descriptor);
     exporter = descriptor.newInstance();
+  }
+
+  private ExporterContext newContext(final ExporterDescriptor descriptor) {
+    return new ExporterContext(
+        Loggers.getExporterLogger(descriptor.getId()),
+        descriptor.getConfiguration(),
+        partitionId,
+        clusterId,
+        licenseKey,
+        meterRegistry,
+        clock,
+        scheduledExecutorFactory);
   }
 
   void initContainer(
@@ -128,8 +150,15 @@ final class ExporterContainer implements Controller {
   }
 
   void openExporter() {
+    if (pendingRestart == null) {
+      openCurrentExporter();
+    }
+    targetState = TargetState.OPEN;
+  }
+
+  private void openCurrentExporter() {
     LOG.debug("Open exporter with id '{}'", getId());
-    replayAcceptedOnReopen = false;
+    replayAccepted = false;
     ThreadContextUtil.runWithClassLoader(
         () -> exporter.open(this), exporter.getClass().getClassLoader());
   }
@@ -212,7 +241,16 @@ final class ExporterContainer implements Controller {
 
   @Override
   public ScheduledTask scheduleCancellableTask(final Duration delay, final Runnable task) {
-    final var scheduledTimer = actor.schedule(delay, () -> runScheduledTask(task));
+    final var closesWhenScheduled = closes;
+    final var scheduledTimer =
+        actor.schedule(
+            delay,
+            () -> {
+              // skip tasks scheduled by an exporter instance that has since been closed
+              if (closes == closesWhenScheduled) {
+                runScheduledTask(task);
+              }
+            });
     return scheduledTimer::cancel;
   }
 
@@ -246,7 +284,7 @@ final class ExporterContainer implements Controller {
    * @return {@code false} if the reopen failed
    */
   private boolean reopenIfPending() {
-    if (!reopenPending || removed) {
+    if (!reopenPending || removed || pendingRestart != null) {
       return true;
     }
     try {
@@ -281,7 +319,7 @@ final class ExporterContainer implements Controller {
       lastAcknowledgedPosition = lastExportedPosition;
       lastExportedMetadata = null;
       exportersState.setPosition(getId(), lastExportedPosition);
-      replayAcceptedOnReopen = true;
+      replayAccepted = true;
     }
     return replayResult;
   }
@@ -309,12 +347,14 @@ final class ExporterContainer implements Controller {
       if (!reopenIfPending()) {
         return ExportOutcome.RETRY;
       }
-      if (replayAcceptedOnReopen) {
+      if (replayAccepted) {
         return ExportOutcome.ABORT_REPLAY;
       }
     }
     try {
-      if (position < typedEvent.getPosition()) {
+      // A different exporter can rewind the shared reader while this one still has a batch
+      // buffered.
+      if (Math.max(position, lastUnacknowledgedPosition) < typedEvent.getPosition()) {
         if (acceptRecord(rawMetadata, typedEvent)) {
           export(typedEvent);
         } else {
@@ -329,7 +369,7 @@ final class ExporterContainer implements Controller {
             .warn(
                 "Export error for exporter '{}' requires reopen to re-sync position", getId(), ex);
         reopenPending = true;
-        if (reopenIfPending() && replayAcceptedOnReopen) {
+        if (reopenIfPending() && replayAccepted) {
           context
               .getLogger()
               .info(
@@ -376,9 +416,77 @@ final class ExporterContainer implements Controller {
   }
 
   private void export(final Record<?> record) {
+    replayAccepted = false;
     ThreadContextUtil.runWithClassLoader(
         () -> exporter.export(record), exporter.getClass().getClassLoader());
-    lastUnacknowledgedPosition = record.getPosition();
+    // A replay requested during export() already reset the delivery position.
+    if (!replayAccepted) {
+      lastUnacknowledgedPosition = record.getPosition();
+    }
+  }
+
+  /**
+   * Replaces the exporter without losing its position or open state. Record delivery pauses until
+   * the restart succeeds.
+   *
+   * @param onRestarted resumes delivery once the replacement is ready and any required replay has
+   *     been accepted
+   */
+  void restart(final ExporterDescriptor descriptor, final Runnable onRestarted) {
+    LOG.info("Restarting exporter '{}'", getId());
+    final var restart = new PendingRestart(descriptor, onRestarted);
+    pendingRestart = restart;
+    close();
+    reopenPending = false;
+    // Run after any position updates queued by close().
+    actor.submit(
+        () ->
+            new BackOffRetryStrategy(actor, MAX_REOPEN_BACKOFF)
+                .runWithRetry(() -> tryRestart(restart)));
+  }
+
+  private boolean tryRestart(final PendingRestart restart) {
+    if (removed || pendingRestart != restart) {
+      // A newer request supersedes any retries of this one.
+      return true;
+    }
+    if (closed && !startReplacement(restart.descriptor())) {
+      return false;
+    }
+    // An accepted replay in open() already reset the last delivered position. If the reader
+    // rejects our request, retry just the replay without replacing the exporter again.
+    if (targetState == TargetState.OPEN
+        && lastUnacknowledgedPosition > position
+        && !requestReplay(position)) {
+      return false;
+    }
+    pendingRestart = null;
+    restart.onRestarted().run();
+    return true;
+  }
+
+  private boolean startReplacement(final ExporterDescriptor descriptor) {
+    final var newContext = newContext(descriptor);
+    try {
+      exporter = descriptor.newInstance();
+    } catch (final Exception e) {
+      newContext.close();
+      context.getLogger().error("Failed to restart exporter '{}'", getId(), e);
+      return false;
+    }
+    context = newContext;
+    closed = false;
+    try {
+      configureExporter();
+      if (targetState == TargetState.OPEN) {
+        openCurrentExporter();
+      }
+    } catch (final Exception e) {
+      context.getLogger().error("Failed to restart exporter '{}'", getId(), e);
+      close();
+      return false;
+    }
+    return true;
   }
 
   /** Closes the exporter for good, ignoring any position it acknowledges from now on. */
@@ -388,16 +496,31 @@ final class ExporterContainer implements Controller {
   }
 
   public void close() {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    if (pendingRestart == null) {
+      targetState = TargetState.CONFIGURED;
+    }
     try {
       ThreadContextUtil.runCheckedWithClassLoader(
           exporter::close, exporter.getClass().getClassLoader());
     } catch (final Exception e) {
       context.getLogger().error("Error on close", e);
     }
+    closes++;
     try {
       context.close();
     } catch (final Exception e) {
       context.getLogger().error("Error on context.close", e);
     }
   }
+
+  private enum TargetState {
+    CONFIGURED,
+    OPEN
+  }
+
+  private record PendingRestart(ExporterDescriptor descriptor, Runnable onRestarted) {}
 }
